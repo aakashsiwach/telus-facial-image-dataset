@@ -43,6 +43,7 @@ export default function Workspace() {
   const [qcLoadedFor, setQcLoadedFor] = useState("");
   const [qcSaving, setQcSaving] = useState(false);
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
+  const [historicalSort, setHistoricalSort] = useState<"year-newest" | "year-oldest" | "added-newest">("year-newest");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -104,7 +105,16 @@ export default function Workspace() {
     pose: photos.filter((photo) => photo.category === "pose").length,
     historical: photos.filter((photo) => photo.category === "historical").length,
   }), [photos]);
-  const visiblePhotos = useMemo(() => filter === "all" ? photos : photos.filter((photo) => photo.category === filter), [photos, filter]);
+  const visiblePhotos = useMemo(() => {
+    const selected = filter === "all" ? photos : photos.filter((photo) => photo.category === filter);
+    if (filter !== "historical") return selected;
+    return [...selected].sort((a, b) => {
+      if (historicalSort === "added-newest") return b.createdAt - a.createdAt;
+      const ay = a.capturedYear ?? (historicalSort === "year-newest" ? -1 : Number.MAX_SAFE_INTEGER);
+      const by = b.capturedYear ?? (historicalSort === "year-newest" ? -1 : Number.MAX_SAFE_INTEGER);
+      return historicalSort === "year-newest" ? by - ay : ay - by;
+    });
+  }, [photos, filter, historicalSort]);
   const readiness = counts.reviewed >= minimumRequired && counts.reviewed === counts.all && finalQcConfirmed;
 
   useEffect(() => {
@@ -345,11 +355,11 @@ export default function Workspace() {
           <section className="panel p-5 sm:p-6">
             <div className="mb-5 flex items-center justify-between gap-3"><div><div className="eyebrow mb-1">01 / Add photographs</div><h2 className="text-lg font-bold">Choose image category</h2></div><Camera size={19} className="text-brand"/></div>
             <div className="grid gap-3 md:grid-cols-3">
-              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button key={key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
+              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button type="button" aria-pressed={category === key} key={key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
             </div>
             {category === "pose" && <div className="mt-4 max-w-xs"><label className="mb-1.5 block text-xs font-semibold">Pose direction</label><select className="field" value={pose} onChange={(event) => setPose(event.target.value as PoseDirection)}>{poseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><p className="mt-1 text-[10px] text-muted">Use the pose directions actually assigned in your official task.</p></div>}
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4eae6] bg-[#f8faf8] p-3">
-              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={consentConfirmed} disabled={!activeId || consentLoadedFor !== activeId || busy} onChange={(event) => updateConsent(event.target.checked)} />
+              <input aria-label="Permission and consent confirmation" type="checkbox" className="mt-1 accent-[#236b56]" checked={consentConfirmed} disabled={!activeId || consentLoadedFor !== activeId || busy} onChange={(event) => updateConsent(event.target.checked)} />
               <span className="text-xs leading-5 text-[#526159]"><strong className="text-ink">Permission and consent confirmation.</strong> I confirm I have the right and permission to use these photographs, and I have reviewed the official project consent and privacy terms, including permitted use, retention, sharing and deletion.</span>
             </label>
             <div className="mt-4">
@@ -365,7 +375,9 @@ export default function Workspace() {
           </section>
 
           <section className="panel p-5 sm:p-6">
-            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
+            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button type="button" aria-pressed={filter === key} key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
+            {filter === "historical" && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f7f9f7] p-3"><div><p className="text-xs font-semibold">Historical photo timeline</p><p className="text-[10px] text-muted">Add a capture year to group older photos chronologically. Unknown years are kept visible.</p></div><label className="text-xs font-semibold">Sort by <select aria-label="Sort historical photographs" className="field mt-1 min-w-40" value={historicalSort} onChange={(event) => setHistoricalSort(event.target.value as typeof historicalSort)}><option value="year-newest">Year — newest first</option><option value="year-oldest">Year — oldest first</option><option value="added-newest">Recently added</option></select></label></div>}
+            {filter === "historical" && <div className="mb-3 flex flex-wrap gap-2 text-[10px]">{Array.from(new Set(visiblePhotos.map(photo => photo.capturedYear ?? "Year unknown"))).map(year => <span key={year} className="rounded-full border border-line px-2 py-1">{year} · {visiblePhotos.filter(photo => (photo.capturedYear ?? "Year unknown") === year).length}</span>)}</div>}
             {counts.qualityWarnings > 0 && <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#eadfca] bg-[#fffaf0] p-3 text-xs leading-5 text-[#745b2c]"><AlertTriangle size={15} className="mt-0.5 shrink-0"/><span>{counts.qualityWarnings} image{counts.qualityWarnings === 1 ? " has" : "s have"} advisory quality warning{counts.qualityWarnings === 1 ? "" : "s"}. Review each warning manually; these checks do not determine face visibility or official acceptance.</span></div>}
             {!visiblePhotos.length ? <div className="rounded-xl border border-dashed border-line py-12 text-center"><FolderOpen className="mx-auto mb-3 text-[#91a198]" size={25}/><p className="text-sm font-semibold">No photographs in this view</p><p className="mt-1 text-xs text-muted">Choose a category above and add images from your device.</p></div> :
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -384,7 +396,7 @@ export default function Workspace() {
               <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
             </ul>
             <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
-              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy || qcSaving || counts.all === 0 || counts.reviewed !== counts.all} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
+              <input aria-label="Final image self-review confirmation" type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy || qcSaving || counts.all === 0 || counts.reviewed !== counts.all} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
               <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
             </label>
             <p className="mt-2 text-[10px] leading-4 text-muted">{qcSaving ? "Saving final QC confirmation…" : "This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted."}</p>
@@ -420,7 +432,7 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
     return () => URL.revokeObjectURL(url);
   }, [photo.blob]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
-    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
+    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button type="button" aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
     <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
       <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
         <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} value={capturedYear} onChange={(event) => { setCapturedYear(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
@@ -429,6 +441,6 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
         <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
       </label>
       <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : metadataDirty ? "Save photo details" : "Photo details saved"}</button>
-      <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
+      <button type="button" className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
