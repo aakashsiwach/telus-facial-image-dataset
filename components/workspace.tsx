@@ -94,6 +94,7 @@ export default function Workspace() {
     const errors: string[] = [];
     try {
       for (const file of Array.from(fileList)) {
+        if (photos.length + added >= 30) { errors.push("The collection limit is 30 images per participant."); break; }
         try {
           const processed = await processImage(file);
           const duplicate = await db.photos.where("sha256").equals(processed.sha256).first();
