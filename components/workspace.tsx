@@ -277,7 +277,7 @@ export default function Workspace() {
         await db.participants.clear();
       });
       try { window.localStorage.removeItem(ACTIVE_PARTICIPANT_STORAGE_KEY); } catch { /* best-effort cleanup */ }
-      setActiveId("");
+      setPhotos([]);
       setConsentConfirmed(false);
       setFinalQcConfirmed(false);
       setShowDeleteAll(false);
