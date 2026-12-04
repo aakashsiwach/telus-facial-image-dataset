@@ -191,8 +191,10 @@ test("handles repeated rapid file selection without exceeding the 30-image cap",
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(await makeTestImage(page, "rapid-1.png", 0));
   await expect(page.getByText("rapid-1.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("1 image added locally");
   await input.setInputFiles(await makeTestImage(page, "rapid-2.png", 1));
   await expect(page.getByText("rapid-2.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("1 image added locally");
   await expect(page.getByText("Your photographs (2)")).toBeVisible();
 });
 
