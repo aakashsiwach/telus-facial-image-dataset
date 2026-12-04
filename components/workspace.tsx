@@ -211,7 +211,7 @@ export default function Workspace() {
         if (!replacePhotoId && existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
         try {
           const processed = await processImage(file);
-          const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId).first();
+          const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId && photo.id !== replacePhotoId).first();
           if (duplicate) { errors.push(`${file.name}: duplicate image already exists.`); continue; }
           const record: PhotoRecord = {
             id: replacePhotoId ?? crypto.randomUUID(), participantId: activeId, category, ...(category === "pose" ? { pose } : {}),
