@@ -354,7 +354,7 @@ export default function Workspace() {
     }
   }
 
-  async function exportArchive()
+  async function exportArchive() {
     if (!activeParticipant) return;
     setBusy(true);
     try {
@@ -466,7 +466,6 @@ export default function Workspace() {
           </section>
 
           <section className="panel p-5 sm:p-6">
-            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button type="button" aria-pressed={filter === key} key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             {filter === "historical" && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f7f9f7] p-3"><div><p className="text-xs font-semibold">Historical photo timeline</p><p className="text-[10px] text-muted">Add a capture year to group older photos chronologically. Unknown years are kept visible.</p></div><label className="text-xs font-semibold">Sort by <select aria-label="Sort historical photographs" className="field mt-1 min-w-40" value={historicalSort} onChange={(event) => setHistoricalSort(event.target.value as typeof historicalSort)}><option value="year-newest">Year — newest first</option><option value="year-oldest">Year — oldest first</option><option value="added-newest">Recently added</option></select></label></div>}
             {filter === "historical" && <div className="mb-3 flex flex-wrap gap-2 text-[10px]">{Array.from(new Set(visiblePhotos.map(photo => photo.capturedYear ?? "Year unknown"))).map(year => <span key={year} className="rounded-full border border-line px-2 py-1">{year} · {visiblePhotos.filter(photo => (photo.capturedYear ?? "Year unknown") === year).length}</span>)}</div>}
