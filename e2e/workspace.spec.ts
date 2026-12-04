@@ -145,3 +145,21 @@ test("rejects unsupported file types before storing them", async ({ page }) => {
   await expect(page.getByRole("status")).toContainText("Use a JPG, PNG or WebP image");
   await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
+
+
+test("sorts historical photos by capture year and keeps unknown years visible", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "older.png"));
+  await expect(page.getByText("older.png")).toBeVisible();
+  await page.getByLabel("Captured year for older.png").fill("1998");
+  await page.getByRole("button", { name: "Save photo details" }).click();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
+  await expect(page.getByText("Historical photo timeline")).toBeVisible();
+  await expect(page.getByLabel("Sort historical photographs")).toHaveValue("year-newest");
+  await expect(page.getByText("1998 · 1")).toBeVisible();
+  await page.getByLabel("Sort historical photographs").selectOption("year-oldest");
+  await expect(page.getByText("older.png")).toBeVisible();
+});
