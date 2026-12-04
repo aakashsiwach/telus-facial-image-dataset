@@ -1,0 +1,79 @@
+# TELUS Facial Image Dataset
+
+A personal project documenting the requirements and workflow for participating in a facial-image data collection initiative supporting machine-learning research and facial recognition model training.
+
+## Project objective
+
+Collect a diverse set of real-world facial photographs to help researchers evaluate and improve model accuracy and robustness across variations in pose, lighting, expression, accessories, surroundings, and appearance over time.
+
+## Image categories
+
+### 1. Current neutral-expression selfies
+Recent, clear, front-facing photographs with a natural neutral expression. These images act as identity-reference samples.
+
+### 2. Guided head-pose photographs
+Current selfies captured while following assigned head directions or pose instructions. The collection introduces variation in facial orientation and viewing angle.
+
+### 3. Historical photographs
+Older facial photographs selected from the participant's personal photo collection. These samples represent natural changes in appearance over time.
+
+## Participation workflow
+
+1. Capture recent neutral-expression selfies.
+2. Follow the project instructions to capture the requested head-pose photographs.
+3. Select suitable older facial photographs from the personal gallery.
+4. Review each image for clarity and compliance with the project quality requirements.
+5. Submit the image set through the official project submission process.
+
+This is a one-time image-submission task. The project instructions describe a target submission range of 20–30 images, with at least 20 valid images required. Approximately 30 images are recommended to allow for images that may not pass quality review.
+
+## Image quality considerations
+
+Submissions are subject to automated and manual quality control. Images should provide useful facial information and represent natural variation, while remaining clear enough for review.
+
+Consider the following aspects when reviewing images:
+
+- **Face visibility:** The face should be clearly visible and identifiable in the photograph.
+- **Pose:** Include the requested frontal and guided head directions.
+- **Expression:** Include neutral-expression reference selfies where requested.
+- **Lighting:** Include realistic lighting variation while avoiding images where the face is obscured.
+- **Accessories:** Natural variation in accessories may be represented where allowed by the task instructions.
+- **Environment:** Include variation in everyday surroundings where appropriate.
+- **Time and appearance:** Historical photographs should genuinely represent earlier points in the participant's appearance.
+
+Follow the official task instructions for any specific restrictions on image editing, filters, cropping, accessories, or acceptable photographs.
+
+## Qualification and technical requirements
+
+No specific educational background is required. Participants should:
+
+- Be comfortable browsing the internet.
+- Be able to communicate in English.
+- Have a smartphone with one of the supported operating systems:
+  - Android 4.2 or later.
+  - iOS 14.0 or later.
+- Have a reliable, high-speed internet connection for uploading photographs.
+
+## Independent participation
+
+The project describes participation as an independent activity rather than a standard employment role. It does not specify a mandatory legal notice period for discontinuing participation; reasonable notice is expected.
+
+## Privacy and responsible handling of images
+
+Facial photographs are sensitive personal and biometric-related data. Before participating or uploading photographs, review the official consent and privacy documentation. In particular, understand:
+
+- The purposes for which submitted photographs will be used.
+- Whether the images or derived biometric data may be shared with third parties.
+- How long the images and derived data will be retained.
+- Whether and how a participant can request deletion or withdraw consent.
+- Applicable access, security, and data-processing practices.
+
+Only submit photographs you have the right and permission to share. Do not upload another person's photographs without their permission. Do not commit private facial images, identity documents, consent forms, or other personal data to this public GitHub repository.
+
+## Scope
+
+This repository is for documenting the project overview, image categories, participation workflow, quality considerations, technical requirements, and privacy considerations. It is not an official TELUS submission portal and does not contain participant image data.
+
+## Disclaimer
+
+This repository is an independent project note based on the task description provided by the participant. It is not affiliated with, endorsed by, or maintained by TELUS. Refer to the official project instructions and consent documents for authoritative requirements.
