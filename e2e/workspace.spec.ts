@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 
 async function makeTestImage(page: import("@playwright/test").Page, name = "neutral-photo.png", variant = 0) {
-  const base64 = await page.evaluate(() => {
+  const base64 = await page.evaluate((variant) => {
     const canvas = document.createElement("canvas");
     canvas.width = 400;
     canvas.height = 400;
@@ -15,7 +15,7 @@ async function makeTestImage(page: import("@playwright/test").Page, name = "neut
       }
     }
     return canvas.toDataURL("image/png").split(",")[1];
-  });
+  }, variant);
   return { name, mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
 }
 
