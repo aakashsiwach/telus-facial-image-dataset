@@ -39,6 +39,8 @@ export default function Workspace() {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [consentLoadedFor, setConsentLoadedFor] = useState("");
+  const [finalQcConfirmed, setFinalQcConfirmed] = useState(false);
+  const [qcLoadedFor, setQcLoadedFor] = useState("");
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
@@ -105,12 +107,15 @@ export default function Workspace() {
   const readiness = counts.reviewed >= minimumRequired;
 
   useEffect(() => {
-    if (!activeId) { setConsentConfirmed(false); setConsentLoadedFor(""); return; }
+    if (!activeId) { setConsentConfirmed(false); setConsentLoadedFor(""); setFinalQcConfirmed(false); setQcLoadedFor(""); return; }
     setConsentLoadedFor("");
+    setQcLoadedFor("");
     db.participants.get(activeId).then((person) => {
       setConsentConfirmed(Boolean(person?.consentConfirmedAt));
       setConsentLoadedFor(activeId);
-    }).catch(() => setNotice("Could not read consent state from local storage."));
+      setFinalQcConfirmed(Boolean(person?.finalQcConfirmedAt));
+      setQcLoadedFor(activeId);
+    }).catch(() => setNotice("Could not read participant checklist state from local storage."));
   }, [activeId]);
 
   async function updateConsent(checked: boolean) {
@@ -127,6 +132,22 @@ export default function Workspace() {
     } catch {
       setConsentConfirmed(previousValue);
       setNotice("Could not save the consent confirmation. Please try again.");
+    }
+  }
+
+  async function updateFinalQcConfirmation(checked: boolean) {
+    if (!activeId || qcLoadedFor !== activeId) return;
+    const previousValue = finalQcConfirmed;
+    setFinalQcConfirmed(checked);
+    try {
+      const participant = await db.participants.get(activeId);
+      if (!participant) throw new Error("Participant workspace not found.");
+      if (checked) participant.finalQcConfirmedAt = Date.now();
+      else delete participant.finalQcConfirmedAt;
+      await db.participants.put(participant);
+    } catch {
+      setFinalQcConfirmed(previousValue);
+      setNotice("Could not save the final QC confirmation. Please try again.");
     }
   }
 
@@ -286,6 +307,23 @@ export default function Workspace() {
               <span className="whitespace-nowrap text-xs font-bold tabular-nums">{counts.all} / {maximumImages}</span>
             </div>
           </div>
+
+          <section className="panel p-4 sm:p-5">
+            <div className="eyebrow mb-1">03 / Final preparation check</div>
+            <h2 className="text-base font-bold">Quality-control checklist</h2>
+            <p className="mt-1 text-xs leading-5 text-muted">These are preparation checks, not TELUS approval rules. The provider performs its own automated and manual QC.</p>
+            <ul className="mt-3 space-y-2 text-xs text-[#526159]">
+              <li className="flex items-center justify-between gap-3"><span>Personally reviewed images</span><strong>{counts.reviewed} / {minimumRequired} minimum</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Images collected</span><strong>{counts.all} / {maximumImages} maximum</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Requested categories represented</span><strong>{[counts.neutral, counts.pose, counts.historical].filter((count) => count > 0).length} / 3</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
+            </ul>
+            <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
+              <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
+            </label>
+            <p className="mt-2 text-[10px] leading-4 text-muted">This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted.</p>
+          </section>
 
           <section className="panel p-5 sm:p-6">
             <div className="mb-5 flex items-center justify-between gap-3"><div><div className="eyebrow mb-1">01 / Add photographs</div><h2 className="text-lg font-bold">Choose image category</h2></div><Camera size={19} className="text-brand"/></div>
