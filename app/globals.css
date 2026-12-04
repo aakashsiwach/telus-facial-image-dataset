@@ -23,3 +23,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .muted { color:#718079; }
 .dropzone { border:1.5px dashed #c9d8ce; border-radius:14px; background:#f8fbf9; transition:border .15s, background .15s; }
 .dropzone:hover { border-color:#6b9d88; background:#f1f8f4; }
+
+/* Keyboard navigation: keep interactive controls visibly identifiable. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #236b56;
+  outline-offset: 3px;
+}
