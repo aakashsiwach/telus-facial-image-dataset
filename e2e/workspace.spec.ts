@@ -67,7 +67,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
   await page.getByLabel("Final image self-review confirmation").check();
-  await expect(page.getByLabel("Final image self-review confirmation")).toBeEnabled();
+  await expect(page.getByLabel("Final image self-review confirmation")).toBeChecked();
 
   // The browser-local record, metadata, review and final QC confirmation survive reload.
   await page.reload();
@@ -147,6 +147,50 @@ test("rejects unsupported file types before storing them", async ({ page }) => {
 });
 
 
+test("shows category-specific capture guidance and supports retaking a photo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await expect(page.getByText("Face the camera directly at eye level.")).toBeVisible();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "first.png"));
+  await expect(page.getByText("first.png")).toBeVisible();
+  await page.getByRole("button", { name: "Replace first.png" }).click();
+  await input.setInputFiles(await makeTestImage(page, "retake.png", 1));
+  await expect(page.getByText("retake.png")).toBeVisible();
+  await expect(page.getByText("first.png")).toHaveCount(0);
+  await page.getByRole("button", { name: /Head-pose photos/ }).click();
+  await expect(page.getByText("Follow the exact directions shown in your official task.")).toBeVisible();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
+  await expect(page.getByText("Choose genuine older photos from your own collection.")).toBeVisible();
+});
+
+
+test("reports corrupted image files without stopping the remaining upload batch", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "corrupt.png", mimeType: "image/png", buffer: Buffer.from("not a decodable png") },
+    await makeTestImage(page, "valid-after-corrupt.png"),
+  ]);
+  await expect(page.getByText("valid-after-corrupt.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Image could not be decoded");
+});
+
+test("handles repeated rapid file selection without exceeding the 30-image cap", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "rapid-1.png", 0));
+  await expect(page.getByText("rapid-1.png")).toBeVisible();
+  await input.setInputFiles(await makeTestImage(page, "rapid-2.png", 1));
+  await expect(page.getByText("rapid-2.png")).toBeVisible();
+  await expect(page.getByText("Your photographs (2)")).toBeVisible();
+});
+
+
 test("sorts historical photos by capture year and keeps unknown years visible", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
@@ -163,4 +207,18 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   await expect(page.getByText("1998 · 1")).toBeVisible();
   await page.getByLabel("Sort historical photographs").selectOption("year-oldest");
   await expect(page.getByText("older.png")).toBeVisible();
+});
+
+test("reports browser storage and deletes all local application records", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByText(/Estimated site storage:|Browser storage estimates are unavailable/)).toBeVisible();
+  await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Delete all local data?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByText("No photographs in this view")).toBeVisible();
 });

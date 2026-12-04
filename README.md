@@ -29,6 +29,12 @@ This is a one-time image-submission task. The project instructions describe a ta
 
 The supplied project description also states a total reward of **$14 USD** for successful completion and says payment calculation is capped at **24 accepted images**. The 24-image payment cap is not the collection limit: participants may organize up to 30 images to allow for quality-control rejections. This repository is an independent local organizer and cannot determine official acceptance or issue payment. The task description estimates completion in up to 30 minutes.
 
+## In-app capture and organization guidance
+
+The local organizer displays category-specific reminders for neutral selfies, assigned head poses, and historical photographs. These are general usability prompts only; always follow the exact official task instructions. The app does not infer pose, detect faces, or verify image identity. Existing photos can be replaced in place; the replacement resets personal review so the new file must be inspected again.
+
+Category counts and progress bars summarize the participant's locally organized collection. They are not required per-category quotas and do not indicate provider acceptance.
+
 ## Historical photo organization
 
 Historical photos can be annotated with an approximate capture year and optional context notes. The organizer provides chronological sorting and keeps photos with unknown years visible. Do not infer or fabricate capture dates; use an approximate year only when reasonably known.
@@ -63,6 +69,10 @@ No specific educational background is required. Participants should:
 ## Independent participation
 
 The project describes participation as an independent activity rather than a standard employment role. It does not specify a mandatory legal notice period for discontinuing participation; reasonable notice is expected.
+
+## Local data controls
+
+The application displays browser-reported storage estimates when the browser exposes the Storage API. These values are approximate, may be unavailable, and do not guarantee that storage will remain available. Participants can explicitly delete all FaceSet participant records and photographs from the current browser's local database. This does not securely erase browser backups, operating-system caches, previously exported ZIP archives, or other copies. Use device-level controls for broader cleanup.
 
 ## Privacy and responsible handling of images
 

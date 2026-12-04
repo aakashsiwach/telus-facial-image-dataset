@@ -32,21 +32,25 @@ export default function Workspace() {
   const [activeId, setActiveId] = useState<string>("");
   const [category, setCategory] = useState<ImageCategory>("neutral");
   const [pose, setPose] = useState<PoseDirection>("front");
+  const [replacePhotoId, setReplacePhotoId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [newName, setNewName] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [storageUsage, setStorageUsage] = useState<{ usage?: number; quota?: number; persisted?: boolean } | null>(null);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
+  const [historicalSort, setHistoricalSort] = useState<"year-newest" | "year-oldest" | "added-newest">("year-newest");
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [consentLoadedFor, setConsentLoadedFor] = useState("");
   const [finalQcConfirmed, setFinalQcConfirmed] = useState(false);
   const [qcLoadedFor, setQcLoadedFor] = useState("");
   const [qcSaving, setQcSaving] = useState(false);
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
-  const [historicalSort, setHistoricalSort] = useState<"year-newest" | "year-oldest" | "added-newest">("year-newest");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const uploadLockRef = useRef(false);
 
   useEffect(() => {
     const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
@@ -85,6 +89,12 @@ export default function Workspace() {
     }
     void restoreWorkspace();
     if (typeof navigator !== "undefined" && navigator.storage?.persist) navigator.storage.persist().catch(() => false);
+    if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
+      navigator.storage.estimate().then(async (estimate) => {
+        const persisted = navigator.storage?.persisted ? await navigator.storage.persisted().catch(() => false) : undefined;
+        if (alive) setStorageUsage({ usage: estimate.usage, quota: estimate.quota, persisted });
+      }).catch(() => { if (alive) setStorageUsage(null); });
+    }
     return () => { alive = false; };
   }, []);
 
@@ -116,6 +126,11 @@ export default function Workspace() {
     });
   }, [photos, filter, historicalSort]);
   const readiness = counts.reviewed >= minimumRequired && counts.reviewed === counts.all && finalQcConfirmed;
+  const categoryGuidance: Record<ImageCategory, string[]> = {
+    neutral: ["Face the camera directly at eye level.", "Use a relaxed, natural expression and keep your full face visible.", "Choose even light; avoid strong backlighting, filters and heavy shadows."],
+    pose: ["Follow the exact directions shown in your official task.", "Move your head (not only your eyes) gently in the requested direction.", "Keep the face visible and the camera steady; label each image with its assigned direction."],
+    historical: ["Choose genuine older photos from your own collection.", "Add the approximate capture year to help organize appearance over time.", "Keep original files unchanged unless the official instructions explicitly allow edits."],
+  };
 
   useEffect(() => {
     if (!activeId) { setConsentConfirmed(false); setConsentLoadedFor(""); setFinalQcConfirmed(false); setQcLoadedFor(""); return; }
@@ -204,38 +219,84 @@ export default function Workspace() {
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || !activeId) return;
-    if (!consentConfirmed) { setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first."); return; }
+    if (uploadLockRef.current) {
+      setNotice("An upload is already being processed. Wait for it to finish before selecting more images.");
+      return;
+    }
+    if (!consentConfirmed) {
+      setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first.");
+      return;
+    }
+    const targetPhotoId = replacePhotoId;
+    const participantId = activeId;
+    const files = Array.from(fileList);
+    uploadLockRef.current = true;
     setBusy(true);
     setNotice("");
     let added = 0;
+    let replaced = false;
     const errors: string[] = [];
+
     try {
-      const existingCount = await db.photos.where("participantId").equals(activeId).count();
-      for (const file of Array.from(fileList)) {
-        if (existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
+      const currentParticipant = await db.participants.get(participantId);
+      if (!currentParticipant) throw new Error("Participant workspace no longer exists. Reload the page and try again.");
+      const existingCount = await db.photos.where("participantId").equals(participantId).count();
+      for (const file of files) {
+        if (!targetPhotoId && existingCount + added >= maximumImages) {
+          errors.push(`The collection limit is ${maximumImages} images per participant.`);
+          break;
+        }
         try {
           const processed = await processImage(file);
-          const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId).first();
-          if (duplicate) { errors.push(`${file.name}: duplicate image already exists.`); continue; }
+          const duplicate = await db.photos.where("sha256").equals(processed.sha256)
+            .filter((photo) => photo.participantId === participantId && photo.id !== targetPhotoId).first();
+          if (duplicate) {
+            errors.push(`${file.name}: duplicate image already exists.`);
+            continue;
+          }
           const record: PhotoRecord = {
-            id: crypto.randomUUID(), participantId: activeId, category, ...(category === "pose" ? { pose } : {}),
-            originalName: file.name, mimeType: processed.mimeType, size: processed.size,
-            width: processed.width, height: processed.height, sha256: processed.sha256,
-            blob: processed.blob, reviewed: false, createdAt: Date.now(),
-            brightnessMean: processed.brightnessMean, sharpnessVariance: processed.sharpnessVariance,
+            id: targetPhotoId ?? crypto.randomUUID(),
+            participantId,
+            category,
+            ...(category === "pose" ? { pose } : {}),
+            originalName: file.name,
+            mimeType: processed.mimeType,
+            size: processed.size,
+            width: processed.width,
+            height: processed.height,
+            sha256: processed.sha256,
+            blob: processed.blob,
+            reviewed: false,
+            createdAt: Date.now(),
+            brightnessMean: processed.brightnessMean,
+            sharpnessVariance: processed.sharpnessVariance,
             qualityWarnings: processed.qualityWarnings,
           };
+          if (targetPhotoId) {
+            await db.photos.put(record);
+            replaced = true;
+            break;
+          }
           await db.photos.add(record);
           added += 1;
         } catch (error) {
           errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
         }
       }
-      if (added > 0) await clearFinalQcConfirmation(activeId);
-      const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.";
-      setNotice([summary, ...errors.slice(0, 3)].join(" "));
+
+      if (added > 0 || replaced) await clearFinalQcConfirmation(participantId);
+      if (replaced) setNotice(["Photograph replaced locally; review the new image again.", ...errors.slice(0, 3)].join(" "));
+      else if (targetPhotoId) setNotice(["No replacement was made. The original photograph was kept.", ...errors.slice(0, 3)].join(" "));
+      else setNotice([added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.", ...errors.slice(0, 3)].join(" "));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown storage error";
+      setNotice(/quota|space|storage/i.test(message)
+        ? "Browser storage is full or unavailable. Remove unused local photographs or export a backup, then try again."
+        : `Could not save photographs locally: ${message}`);
     } finally {
       setBusy(false);
+      uploadLockRef.current = false;
+      setReplacePhotoId(null);
       if (inputRef.current) inputRef.current.value = "";
     }
   }
@@ -270,7 +331,30 @@ export default function Workspace() {
     await db.photos.delete(photo.id);
     await clearFinalQcConfirmation(photo.participantId);
   }
-  async function exportArchive() {
+  async function deleteAllLocalData() {
+    if (!window.confirm("Permanently delete every participant and photograph stored by FaceSet in this browser? Export a backup first if needed. This cannot be undone.")) return;
+    setBusy(true);
+    try {
+      await db.transaction("rw", db.participants, db.photos, async () => {
+        await db.photos.clear();
+        await db.participants.clear();
+      });
+      try { window.localStorage.removeItem(ACTIVE_PARTICIPANT_STORAGE_KEY); } catch { /* best-effort cleanup */ }
+      setPhotos([]);
+      setConsentConfirmed(false);
+      setFinalQcConfirmed(false);
+      setShowDeleteAll(false);
+      const fresh = await ensureDefaultParticipant();
+      setActiveId(fresh.id);
+      setNotice("All previous participant and photo records were deleted from this app's local database.");
+    } catch {
+      setNotice("Could not delete all local records. Check browser storage permissions and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportArchive()
     if (!activeParticipant) return;
     setBusy(true);
     try {
@@ -325,6 +409,12 @@ export default function Workspace() {
             </div>
           </section>
 
+          <section className="panel p-4">
+            <div className="mb-2 text-xs font-bold">Local storage diagnostics</div>
+            <p className="text-[11px] leading-5 text-muted">{storageUsage?.usage !== undefined ? `Estimated site storage: ${formatBytes(storageUsage.usage)} of ${storageUsage.quota ? formatBytes(storageUsage.quota) : "unknown quota"}.` : "Browser storage estimates are unavailable."}</p>
+            <p className="mt-1 text-[10px] text-muted">{storageUsage?.persisted === undefined ? "Persistence status unknown." : storageUsage.persisted ? "Browser granted persistent storage." : "Persistent storage was not granted; browser cleanup may remove local data."}</p>
+            <button type="button" className="mt-3 text-xs font-semibold text-red-700 underline" onClick={() => setShowDeleteAll(true)} disabled={busy}>Delete all local FaceSet data</button>
+          </section>
           <section className="rounded-2xl border border-[#dce9e1] bg-[#edf5f0] p-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-bold text-brand"><ShieldCheck size={15}/> Privacy by design</div>
             <p className="text-[11px] leading-5 text-[#536b60]">Images stay in this browser&apos;s local database. This app has no image upload server or participant cloud sync.</p>
@@ -355,8 +445,9 @@ export default function Workspace() {
           <section className="panel p-5 sm:p-6">
             <div className="mb-5 flex items-center justify-between gap-3"><div><div className="eyebrow mb-1">01 / Add photographs</div><h2 className="text-lg font-bold">Choose image category</h2></div><Camera size={19} className="text-brand"/></div>
             <div className="grid gap-3 md:grid-cols-3">
-              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button type="button" aria-pressed={category === key} key={key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
+              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
             </div>
+            <div className="mt-4 rounded-xl border border-line bg-[#f8faf8] p-3"><div className="text-xs font-bold">Capture guidance</div><ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-5 text-muted">{categoryGuidance[category].map((item) => <li key={item}>{item}</li>)}</ul></div>
             {category === "pose" && <div className="mt-4 max-w-xs"><label className="mb-1.5 block text-xs font-semibold">Pose direction</label><select className="field" value={pose} onChange={(event) => setPose(event.target.value as PoseDirection)}>{poseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><p className="mt-1 text-[10px] text-muted">Use the pose directions actually assigned in your official task.</p></div>}
             <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4eae6] bg-[#f8faf8] p-3">
               <input aria-label="Permission and consent confirmation" type="checkbox" className="mt-1 accent-[#236b56]" checked={consentConfirmed} disabled={!activeId || consentLoadedFor !== activeId || busy} onChange={(event) => updateConsent(event.target.checked)} />
@@ -365,23 +456,24 @@ export default function Workspace() {
             <div className="mt-4">
               <button className="dropzone flex w-full flex-col items-center px-4 py-8 text-center" onClick={() => inputRef.current?.click()} disabled={busy || !consentConfirmed || consentLoadedFor !== activeId}>
                 <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand/10 text-brand"><UploadCloud size={21}/></div>
-                <span className="text-sm font-bold">{busy ? "Processing images…" : "Select photographs from this device"}</span>
+                <span className="text-sm font-bold">{busy ? "Processing images…" : replacePhotoId ? "Choose a replacement photograph" : "Select photographs from this device"}</span>
                 <span className="mt-1 text-xs text-muted">JPG, PNG or WebP · up to 15 MB each · minimum 320 × 320 px · up to {maximumImages} images</span>
-                <span className="mt-3 btn btn-primary">{busy ? "Please wait" : consentConfirmed ? "Browse images" : "Confirm permission to continue"}</span>
+                <span className="mt-3 btn btn-primary">{busy ? "Please wait" : replacePhotoId ? "Choose replacement" : consentConfirmed ? "Browse images" : "Confirm permission to continue"}</span>
               </button>
-              <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={!consentConfirmed || consentLoadedFor !== activeId || busy} onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
+              <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple={!replacePhotoId} disabled={!consentConfirmed || consentLoadedFor !== activeId || busy} onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
             </div>
             {notice && <div role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-[#f2f5f2] px-3 py-2 text-xs leading-5 text-[#45574d]"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X size={14}/></button></div>}
           </section>
 
           <section className="panel p-5 sm:p-6">
+            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button type="button" aria-pressed={filter === key} key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             {filter === "historical" && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f7f9f7] p-3"><div><p className="text-xs font-semibold">Historical photo timeline</p><p className="text-[10px] text-muted">Add a capture year to group older photos chronologically. Unknown years are kept visible.</p></div><label className="text-xs font-semibold">Sort by <select aria-label="Sort historical photographs" className="field mt-1 min-w-40" value={historicalSort} onChange={(event) => setHistoricalSort(event.target.value as typeof historicalSort)}><option value="year-newest">Year — newest first</option><option value="year-oldest">Year — oldest first</option><option value="added-newest">Recently added</option></select></label></div>}
             {filter === "historical" && <div className="mb-3 flex flex-wrap gap-2 text-[10px]">{Array.from(new Set(visiblePhotos.map(photo => photo.capturedYear ?? "Year unknown"))).map(year => <span key={year} className="rounded-full border border-line px-2 py-1">{year} · {visiblePhotos.filter(photo => (photo.capturedYear ?? "Year unknown") === year).length}</span>)}</div>}
             {counts.qualityWarnings > 0 && <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#eadfca] bg-[#fffaf0] p-3 text-xs leading-5 text-[#745b2c]"><AlertTriangle size={15} className="mt-0.5 shrink-0"/><span>{counts.qualityWarnings} image{counts.qualityWarnings === 1 ? " has" : "s have"} advisory quality warning{counts.qualityWarnings === 1 ? "" : "s"}. Review each warning manually; these checks do not determine face visibility or official acceptance.</span></div>}
             {!visiblePhotos.length ? <div className="rounded-xl border border-dashed border-line py-12 text-center"><FolderOpen className="mx-auto mb-3 text-[#91a198]" size={25}/><p className="text-sm font-semibold">No photographs in this view</p><p className="mt-1 text-xs text-muted">Choose a category above and add images from your device.</p></div> :
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)} onMetadataChange={(changes) => updatePhotoMetadata(photo, changes)}/>)}
+                {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)} onReplace={() => { setReplacePhotoId(photo.id); setCategory(photo.category); if (photo.pose) setPose(photo.pose); inputRef.current?.click(); }} onMetadataChange={(changes) => updatePhotoMetadata(photo, changes)}/>)}
               </div>}
           </section>
 
@@ -406,12 +498,13 @@ export default function Workspace() {
         </section>
       </div>
 
-      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
+      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description"><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
+      {showPrivacy && <div className="fixed inset-0 <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
     </main>
   );
 }
 
-function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
+function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onReplace: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
   const [src, setSrc] = useState("");
   const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
   const [notes, setNotes] = useState(photo.notes ?? "");
@@ -432,7 +525,7 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
     return () => URL.revokeObjectURL(url);
   }, [photo.blob]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
-    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button type="button" aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
+    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><div className="absolute right-2 top-2 flex gap-1"><button aria-label={`Replace ${photo.originalName}`} title="Replace photograph" className="rounded-md bg-white/90 p-1.5 text-brand shadow-sm" onClick={onReplace}><Camera size={13}/></button><button type="button" aria-label={`Remove ${photo.originalName}`} className="rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div></div>
     <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
       <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
         <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} value={capturedYear} onChange={(event) => { setCapturedYear(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
@@ -441,6 +534,6 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
         <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
       </label>
       <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : metadataDirty ? "Save photo details" : "Photo details saved"}</button>
-      <button type="button" className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
+      <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
