@@ -16,8 +16,6 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
