@@ -130,7 +130,13 @@ export default function Workspace() {
       if (checked) participant.consentConfirmedAt = Date.now();
       else delete participant.consentConfirmedAt;
       await db.participants.put(participant);
-      if (!checked) await clearFinalQcConfirmation(activeId);
+      if (!checked) {
+        try {
+          await clearFinalQcConfirmation(activeId);
+        } catch {
+          setNotice("Consent was updated, but the final QC confirmation could not be cleared.");
+        }
+      }
     } catch {
       setConsentConfirmed(previousValue);
       setNotice("Could not save the consent confirmation. Please try again.");
