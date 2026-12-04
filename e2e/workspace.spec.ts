@@ -67,7 +67,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
   await page.getByLabel(/I have manually inspected my selected images/).check();
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeEnabled();
+  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeChecked();
 
   // The browser-local record, metadata, review and final QC confirmation survive reload.
   await page.reload();
