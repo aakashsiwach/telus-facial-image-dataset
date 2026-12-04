@@ -428,7 +428,7 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
       <label className="mt-2 block text-[10px] font-semibold text-muted">Notes (optional)
         <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
       </label>
-      <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : "Save photo details"}</button>
+      <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : metadataDirty ? "Save photo details" : "Photo details saved"}</button>
       <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
