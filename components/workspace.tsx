@@ -247,7 +247,8 @@ export default function Workspace() {
     if (!activeParticipant) return;
     setBusy(true);
     try {
-      const blob = await exportParticipantArchive(activeParticipant, photos);
+      const latestPhotos = await db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt");
+      const blob = await exportParticipantArchive(activeParticipant, latestPhotos);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
