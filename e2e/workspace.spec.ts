@@ -164,3 +164,28 @@ test("shows category-specific capture guidance and supports retaking a photo", a
   await page.getByRole("button", { name: /Historical photos/ }).click();
   await expect(page.getByText("Choose genuine older photos from your own collection.")).toBeVisible();
 });
+
+
+test("reports corrupted image files without stopping the remaining upload batch", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "corrupt.png", mimeType: "image/png", buffer: Buffer.from("not a decodable png") },
+    await makeTestImage(page, "valid-after-corrupt.png"),
+  ]);
+  await expect(page.getByText("valid-after-corrupt.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Image could not be decoded");
+});
+
+test("handles repeated rapid file selection without exceeding the 30-image cap", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "rapid-1.png", 0));
+  await expect(page.getByText("rapid-1.png")).toBeVisible();
+  await input.setInputFiles(await makeTestImage(page, "rapid-2.png", 1));
+  await expect(page.getByText("rapid-2.png")).toBeVisible();
+  await expect(page.getByText("Your photographs (2)")).toBeVisible();
+});
