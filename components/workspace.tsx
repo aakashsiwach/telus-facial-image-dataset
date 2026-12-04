@@ -47,6 +47,7 @@ export default function Workspace() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const uploadLockRef = useRef(false);
 
   useEffect(() => {
     const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
@@ -200,12 +201,18 @@ export default function Workspace() {
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || !activeId) return;
+    if (uploadLockRef.current) {
+      setNotice("An upload is already being processed. Wait for it to finish before selecting more images.");
+      return;
+    }
     if (!consentConfirmed) {
       setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first.");
       return;
     }
     const targetPhotoId = replacePhotoId;
+    const participantId = activeId;
     const files = Array.from(fileList);
+    uploadLockRef.current = true;
     setBusy(true);
     setNotice("");
     let added = 0;
@@ -213,7 +220,9 @@ export default function Workspace() {
     const errors: string[] = [];
 
     try {
-      const existingCount = await db.photos.where("participantId").equals(activeId).count();
+      const currentParticipant = await db.participants.get(participantId);
+      if (!currentParticipant) throw new Error("Participant workspace no longer exists. Reload the page and try again.");
+      const existingCount = await db.photos.where("participantId").equals(participantId).count();
       for (const file of files) {
         if (!targetPhotoId && existingCount + added >= maximumImages) {
           errors.push(`The collection limit is ${maximumImages} images per participant.`);
@@ -222,14 +231,14 @@ export default function Workspace() {
         try {
           const processed = await processImage(file);
           const duplicate = await db.photos.where("sha256").equals(processed.sha256)
-            .filter((photo) => photo.participantId === activeId && photo.id !== targetPhotoId).first();
+            .filter((photo) => photo.participantId === participantId && photo.id !== targetPhotoId).first();
           if (duplicate) {
             errors.push(`${file.name}: duplicate image already exists.`);
             continue;
           }
           const record: PhotoRecord = {
             id: targetPhotoId ?? crypto.randomUUID(),
-            participantId: activeId,
+            participantId,
             category,
             ...(category === "pose" ? { pose } : {}),
             originalName: file.name,
@@ -257,7 +266,7 @@ export default function Workspace() {
         }
       }
 
-      if (added > 0 || replaced) await clearFinalQcConfirmation(activeId);
+      if (added > 0 || replaced) await clearFinalQcConfirmation(participantId);
       if (replaced) setNotice(["Photograph replaced locally; review the new image again.", ...errors.slice(0, 3)].join(" "));
       else if (targetPhotoId) setNotice(["No replacement was made. The original photograph was kept.", ...errors.slice(0, 3)].join(" "));
       else setNotice([added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.", ...errors.slice(0, 3)].join(" "));
@@ -268,6 +277,7 @@ export default function Workspace() {
         : `Could not save photographs locally: ${message}`);
     } finally {
       setBusy(false);
+      uploadLockRef.current = false;
       setReplacePhotoId(null);
       if (inputRef.current) inputRef.current.value = "";
     }
