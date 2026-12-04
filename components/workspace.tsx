@@ -234,9 +234,14 @@ export default function Workspace() {
       setNotice("Notes must be 500 characters or fewer.");
       return false;
     }
-    await db.photos.update(photo.id, changes);
-    await clearFinalQcConfirmation();
-    return true;
+    try {
+      await db.photos.update(photo.id, changes);
+      await clearFinalQcConfirmation();
+      return true;
+    } catch {
+      setNotice("Could not save photo details. Please try again.");
+      return false;
+    }
   }
   async function removePhoto(photo: PhotoRecord) {
     if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
@@ -388,9 +393,12 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
   const [savingMetadata, setSavingMetadata] = useState(false);
   async function saveMetadata() {
     setSavingMetadata(true);
-    const saved = await onMetadataChange({ capturedYear: capturedYear.trim() ? Number(capturedYear) : undefined, notes: notes.trim() || undefined });
-    setSavingMetadata(false);
-    if (saved) setMetadataDirty(false);
+    try {
+      const saved = await onMetadataChange({ capturedYear: capturedYear.trim() ? Number(capturedYear) : undefined, notes: notes.trim() || undefined });
+      if (saved) setMetadataDirty(false);
+    } finally {
+      setSavingMetadata(false);
+    }
   }
   useEffect(() => {
     const url = URL.createObjectURL(photo.blob);
