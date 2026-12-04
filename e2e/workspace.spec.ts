@@ -41,6 +41,10 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   const image = await makeTestImage(page);
   const fileInput = page.locator('input[type="file"]');
 
+  // Wait for IndexedDB initialization and the default participant workspace before interacting.
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByRole("heading", { name: "Loading workspace" })).not.toBeVisible();
+
   // Upload must remain disabled until the participant confirms permission and consent.
   await expect(fileInput).toBeDisabled();
   await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
