@@ -90,13 +90,20 @@ export default function Workspace() {
   }, [activeId]);
 
   async function updateConsent(checked: boolean) {
-    if (!activeId) return;
-    const participant = await db.participants.get(activeId);
-    if (!participant) return;
-    if (checked) participant.consentConfirmedAt = Date.now();
-    else delete participant.consentConfirmedAt;
-    await db.participants.put(participant);
+    if (!activeId || consentLoadedFor !== activeId) return;
+    const previousValue = consentConfirmed;
+    // Update the controlled checkbox immediately; persist the change asynchronously.
     setConsentConfirmed(checked);
+    try {
+      const participant = await db.participants.get(activeId);
+      if (!participant) throw new Error("Participant workspace not found.");
+      if (checked) participant.consentConfirmedAt = Date.now();
+      else delete participant.consentConfirmedAt;
+      await db.participants.put(participant);
+    } catch {
+      setConsentConfirmed(previousValue);
+      setNotice("Could not save the consent confirmation. Please try again.");
+    }
   }
 
   async function createParticipant() {
