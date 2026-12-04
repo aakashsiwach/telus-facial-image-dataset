@@ -66,8 +66,8 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await expect(page.getByText("Photo details saved")).toBeVisible();
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
-  await page.getByLabel(/I have manually inspected my selected images/).check();
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeChecked();
+  await page.getByLabel("Final image self-review confirmation").check();
+  await expect(page.getByLabel("Final image self-review confirmation")).toBeChecked();
 
   // The browser-local record, metadata, review and final QC confirmation survive reload.
   await page.reload();
@@ -75,7 +75,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
   await expect(page.getByLabel("Captured year for neutral-photo.png")).toHaveValue("2020");
   await expect(page.getByLabel("Notes for neutral-photo.png")).toHaveValue("Synthetic fixture for browser workflow testing.");
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeChecked();
+  await expect(page.getByLabel("Final image self-review confirmation")).toBeChecked();
 
   // The same content cannot be added twice, even when selected under another category.
   await page.getByRole("button", { name: /Head-pose photos/ }).click();
@@ -106,7 +106,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   // Changing the collection invalidates the previous final QC confirmation.
   await fileInput.setInputFiles(await makeTestImage(page, "second-photo.png", 1));
   await expect(page.getByText("second-photo.png")).toBeVisible();
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).not.toBeChecked();
+  await expect(page.getByLabel("Final image self-review confirmation")).not.toBeChecked();
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
