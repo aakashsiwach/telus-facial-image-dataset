@@ -29,6 +29,12 @@ This is a one-time image-submission task. The project instructions describe a ta
 
 The supplied project description also states a total reward of **$14 USD** for successful completion and says payment calculation is capped at **24 accepted images**. The 24-image payment cap is not the collection limit: participants may organize up to 30 images to allow for quality-control rejections. This repository is an independent local organizer and cannot determine official acceptance or issue payment. The task description estimates completion in up to 30 minutes.
 
+## In-app capture and organization guidance
+
+The local organizer displays category-specific reminders for neutral selfies, assigned head poses, and historical photographs. These are general usability prompts only; always follow the exact official task instructions. The app does not infer pose, detect faces, or verify image identity. Existing photos can be replaced in place; the replacement resets personal review so the new file must be inspected again.
+
+Category counts and progress bars summarize the participant's locally organized collection. They are not required per-category quotas and do not indicate provider acceptance.
+
 ## Image quality considerations
 
 Submissions are subject to automated and manual quality control. Images should provide useful facial information and represent natural variation, while remaining clear enough for review.

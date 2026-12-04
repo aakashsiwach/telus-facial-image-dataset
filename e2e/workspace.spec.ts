@@ -66,8 +66,8 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await expect(page.getByText("Photo details saved")).toBeVisible();
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
-  await page.getByLabel(/I have manually inspected my selected images/).check();
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeEnabled();
+  await page.getByLabel("Final image self-review confirmation").check();
+  await expect(page.getByLabel("Final image self-review confirmation")).toBeChecked();
 
   // The browser-local record, metadata, review and final QC confirmation survive reload.
   await page.reload();
@@ -75,7 +75,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
   await expect(page.getByLabel("Captured year for neutral-photo.png")).toHaveValue("2020");
   await expect(page.getByLabel("Notes for neutral-photo.png")).toHaveValue("Synthetic fixture for browser workflow testing.");
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeChecked();
+  await expect(page.getByLabel("Final image self-review confirmation")).toBeChecked();
 
   // The same content cannot be added twice, even when selected under another category.
   await page.getByRole("button", { name: /Head-pose photos/ }).click();
@@ -106,7 +106,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   // Changing the collection invalidates the previous final QC confirmation.
   await fileInput.setInputFiles(await makeTestImage(page, "second-photo.png", 1));
   await expect(page.getByText("second-photo.png")).toBeVisible();
-  await expect(page.getByLabel(/I have manually inspected my selected images/)).not.toBeChecked();
+  await expect(page.getByLabel("Final image self-review confirmation")).not.toBeChecked();
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
@@ -144,4 +144,48 @@ test("rejects unsupported file types before storing them", async ({ page }) => {
   });
   await expect(page.getByRole("status")).toContainText("Use a JPG, PNG or WebP image");
   await expect(page.getByText("No photographs in this view")).toBeVisible();
+});
+
+
+test("shows category-specific capture guidance and supports retaking a photo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await expect(page.getByText("Face the camera directly at eye level.")).toBeVisible();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "first.png"));
+  await expect(page.getByText("first.png")).toBeVisible();
+  await page.getByRole("button", { name: "Replace first.png" }).click();
+  await input.setInputFiles(await makeTestImage(page, "retake.png", 1));
+  await expect(page.getByText("retake.png")).toBeVisible();
+  await expect(page.getByText("first.png")).toHaveCount(0);
+  await page.getByRole("button", { name: /Head-pose photos/ }).click();
+  await expect(page.getByText("Follow the exact directions shown in your official task.")).toBeVisible();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
+  await expect(page.getByText("Choose genuine older photos from your own collection.")).toBeVisible();
+});
+
+
+test("reports corrupted image files without stopping the remaining upload batch", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "corrupt.png", mimeType: "image/png", buffer: Buffer.from("not a decodable png") },
+    await makeTestImage(page, "valid-after-corrupt.png"),
+  ]);
+  await expect(page.getByText("valid-after-corrupt.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Image could not be decoded");
+});
+
+test("handles repeated rapid file selection without exceeding the 30-image cap", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByLabel(/Permission and consent confirmation/).check();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "rapid-1.png", 0));
+  await expect(page.getByText("rapid-1.png")).toBeVisible();
+  await input.setInputFiles(await makeTestImage(page, "rapid-2.png", 1));
+  await expect(page.getByText("rapid-2.png")).toBeVisible();
+  await expect(page.getByText("Your photographs (2)")).toBeVisible();
 });
