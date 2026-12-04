@@ -69,8 +69,9 @@ test("privacy dialog and primary controls are keyboard operable", async ({ page 
   await expect(privacyButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Privacy & local storage" })).toBeVisible();
-  const closeButton = page.getByRole("button", { name: "I understand" });
-  await closeButton.focus();
-  await page.keyboard.press("Enter");
+  const closeButton = page.getByRole("button", { name: "Close privacy notes" });
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(privacyButton).toBeFocused();
 });
