@@ -37,6 +37,8 @@ export default function Workspace() {
   const [newName, setNewName] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [storageUsage, setStorageUsage] = useState<{ usage?: number; quota?: number; persisted?: boolean } | null>(null);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [consentLoadedFor, setConsentLoadedFor] = useState("");
   const [finalQcConfirmed, setFinalQcConfirmed] = useState(false);
@@ -84,6 +86,12 @@ export default function Workspace() {
     }
     void restoreWorkspace();
     if (typeof navigator !== "undefined" && navigator.storage?.persist) navigator.storage.persist().catch(() => false);
+    if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
+      navigator.storage.estimate().then(async (estimate) => {
+        const persisted = navigator.storage?.persisted ? await navigator.storage.persisted().catch(() => false) : undefined;
+        setStorageUsage({ usage: estimate.usage, quota: estimate.quota, persisted });
+      }).catch(() => setStorageUsage(null));
+    }
     return () => { alive = false; };
   }, []);
 
@@ -260,6 +268,29 @@ export default function Workspace() {
     await db.photos.delete(photo.id);
     await clearFinalQcConfirmation(photo.participantId);
   }
+  async function deleteAllLocalData() {
+    if (!window.confirm("Permanently delete every participant and photograph stored by FaceSet in this browser? Export a backup first if needed. This cannot be undone.")) return;
+    setBusy(true);
+    try {
+      await db.transaction("rw", db.participants, db.photos, async () => {
+        await db.photos.clear();
+        await db.participants.clear();
+      });
+      try { window.localStorage.removeItem(ACTIVE_PARTICIPANT_STORAGE_KEY); } catch { /* best-effort cleanup */ }
+      setActiveId("");
+      setConsentConfirmed(false);
+      setFinalQcConfirmed(false);
+      setShowDeleteAll(false);
+      const fresh = await ensureDefaultParticipant();
+      setActiveId(fresh.id);
+      setNotice("All previous participant and photo records were deleted from this app's local database.");
+    } catch {
+      setNotice("Could not delete all local records. Check browser storage permissions and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportArchive() {
     if (!activeParticipant) return;
     setBusy(true);
@@ -313,6 +344,13 @@ export default function Workspace() {
             <div className="mt-4 space-y-3">
               {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <div key={key} className="flex items-center justify-between text-xs"><span className="text-[#4d5d55]">{categoryMeta[key].label}</span><span className="font-semibold tabular-nums">{counts[key]}</span></div>)}
             </div>
+          </section>
+
+          <section className="panel p-4">
+            <div className="mb-2 text-xs font-bold">Local storage diagnostics</div>
+            <p className="text-[11px] leading-5 text-muted">{storageUsage?.usage !== undefined ? `Estimated site storage: ${formatBytes(storageUsage.usage)} of ${storageUsage.quota ? formatBytes(storageUsage.quota) : "unknown quota"}.` : "Browser storage estimates are unavailable."}</p>
+            <p className="mt-1 text-[10px] text-muted">{storageUsage?.persisted === undefined ? "Persistence status unknown." : storageUsage.persisted ? "Browser granted persistent storage." : "Persistent storage was not granted; browser cleanup may remove local data."}</p>
+            <button type="button" className="mt-3 text-xs font-semibold text-red-700 underline" onClick={() => setShowDeleteAll(true)} disabled={busy}>Delete all local FaceSet data</button>
           </section>
 
           <section className="rounded-2xl border border-[#dce9e1] bg-[#edf5f0] p-4">
@@ -394,7 +432,8 @@ export default function Workspace() {
         </section>
       </div>
 
-      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
+      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description"><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
+      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>The app can request persistent browser storage, but the browser may decline. Storage estimates are approximate and may be unavailable. You can delete records inside this app or clear the browser site data; clearing site data also removes other data for this site.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
     </main>
   );
 }
