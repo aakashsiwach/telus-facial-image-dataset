@@ -93,3 +93,14 @@ This repository is for documenting the project overview, image categories, parti
 ## Disclaimer
 
 This repository is an independent project note based on the task description provided by the participant. It is not affiliated with, endorsed by, or maintained by TELUS. Refer to the official project instructions and consent documents for authoritative requirements.
+
+
+## Local security model and limitations
+
+- The app processes photographs in the browser and stores them in this browser profile's IndexedDB. It has no application API that receives or uploads image bytes.
+- Local IndexedDB records are **not encrypted by this app**. Anyone with access to the same unlocked browser profile or device account may be able to access them. Use a trusted, secured device and browser profile.
+- ZIP exports are unencrypted copies. Store, transfer and delete them with the same care as the original facial photographs.
+- The organizer preserves the original image bytes. Embedded metadata (which may include capture time, device details or location, depending on the source file) may remain in the image and export.
+- The app's delete controls remove records from its IndexedDB database; they do not guarantee forensic erasure from browser backups, operating-system storage, synced folders or exported archives.
+- Browser storage quota estimates and persistence requests are advisory. The browser or operating system can still evict local data or deny writes; export a secure backup when needed.
+- Response headers disable framing, MIME sniffing and unnecessary camera/microphone/geolocation permissions. These controls do not replace device security, official consent, or a professional privacy/security review.
