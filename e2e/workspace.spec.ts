@@ -1,5 +1,22 @@
 import { test, expect } from "@playwright/test";
 
+async function makeTestImage(page: import("@playwright/test").Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    for (let y = 0; y < 400; y += 20) {
+      for (let x = 0; x < 400; x += 20) {
+        context.fillStyle = (x / 20 + y / 20) % 2 ? "#202020" : "#eeeeee";
+        context.fillRect(x, y, 20, 20);
+      }
+    }
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  return { name: "neutral-photo.png", mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
+}
+
 test("loads a local participant workspace and explains privacy", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Private image workspace")).toBeVisible();
@@ -17,4 +34,45 @@ test("supports creating and switching local participant workspaces", async ({ pa
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Research Participant B" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+});
+
+test("collects, persists, deduplicates, reviews, exports and removes a photograph", async ({ page }) => {
+  await page.goto("/");
+  const image = await makeTestImage(page);
+  const fileInput = page.locator('input[type="file"]');
+
+  // Wait for IndexedDB initialization and the default participant workspace before interacting.
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByRole("heading", { name: "Loading workspace" })).not.toBeVisible();
+
+  // Upload must remain disabled until the participant confirms permission and consent.
+  await expect(fileInput).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await expect(fileInput).toBeEnabled();
+
+  await fileInput.setInputFiles(image);
+  await expect(page.getByText("neutral-photo.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("1 image added locally");
+
+  await page.getByRole("button", { name: "Mark as reviewed" }).click();
+  await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
+
+  // The browser-local record and review state must survive a full page reload.
+  await page.reload();
+  await expect(page.getByText("neutral-photo.png")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
+
+  // The same content cannot be added twice, even when selected under another category.
+  await page.getByRole("button", { name: /Head-pose photos/ }).click();
+  await fileInput.setInputFiles(image);
+  await expect(page.getByRole("status")).toContainText("duplicate image already exists");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export ZIP" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^faceset-.*\.zip$/);
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
+  await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
