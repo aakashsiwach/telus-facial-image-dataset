@@ -190,6 +190,20 @@ export default function Workspace() {
   async function toggleReviewed(photo: PhotoRecord) {
     await db.photos.update(photo.id, { reviewed: !photo.reviewed });
   }
+  async function updatePhotoMetadata(photo: PhotoRecord, changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) {
+    if (changes.capturedYear !== undefined && changes.capturedYear !== null) {
+      const currentYear = new Date().getFullYear();
+      if (!Number.isInteger(changes.capturedYear) || changes.capturedYear < 1900 || changes.capturedYear > currentYear) {
+        setNotice(`Enter a year between 1900 and ${currentYear}.`);
+        return;
+      }
+    }
+    if (changes.notes !== undefined && changes.notes.length > 500) {
+      setNotice("Notes must be 500 characters or fewer.");
+      return;
+    }
+    await db.photos.update(photo.id, changes);
+  }
   async function removePhoto(photo: PhotoRecord) {
     if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
     await db.photos.delete(photo.id);
@@ -300,7 +314,7 @@ export default function Workspace() {
             {counts.qualityWarnings > 0 && <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#eadfca] bg-[#fffaf0] p-3 text-xs leading-5 text-[#745b2c]"><AlertTriangle size={15} className="mt-0.5 shrink-0"/><span>{counts.qualityWarnings} image{counts.qualityWarnings === 1 ? " has" : "s have"} advisory quality warning{counts.qualityWarnings === 1 ? "" : "s"}. Review each warning manually; these checks do not determine face visibility or official acceptance.</span></div>}
             {!visiblePhotos.length ? <div className="rounded-xl border border-dashed border-line py-12 text-center"><FolderOpen className="mx-auto mb-3 text-[#91a198]" size={25}/><p className="text-sm font-semibold">No photographs in this view</p><p className="mt-1 text-xs text-muted">Choose a category above and add images from your device.</p></div> :
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)}/>)}
+                {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)} onMetadataChange={(changes) => updatePhotoMetadata(photo, changes)}/>)}
               </div>}
           </section>
 
@@ -313,7 +327,7 @@ export default function Workspace() {
   );
 }
 
-function PhotoTile({ photo, onReview, onRemove }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void }) {
+function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => void }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     const url = URL.createObjectURL(photo.blob);
@@ -322,6 +336,13 @@ function PhotoTile({ photo, onReview, onRemove }: { photo: PhotoRecord; onReview
   }, [photo.blob]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
     <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
-    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}<button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
+    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
+      <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
+        <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} defaultValue={photo.capturedYear ?? ""} onBlur={(event) => { const value = event.currentTarget.value.trim(); onMetadataChange({ capturedYear: value ? Number(value) : undefined }); }} className="field mt-1 py-1 text-xs"/>
+      </label>
+      <label className="mt-2 block text-[10px] font-semibold text-muted">Notes (optional)
+        <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} defaultValue={photo.notes ?? ""} onBlur={(event) => onMetadataChange({ notes: event.currentTarget.value.trim() || undefined })} className="field mt-1 py-1 text-xs"/>
+      </label>
+      <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
