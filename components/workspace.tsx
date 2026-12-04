@@ -200,44 +200,67 @@ export default function Workspace() {
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || !activeId) return;
-    if (!consentConfirmed) { setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first."); return; }
+    if (!consentConfirmed) {
+      setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first.");
+      return;
+    }
+    const targetPhotoId = replacePhotoId;
+    const files = Array.from(fileList);
     setBusy(true);
     setNotice("");
     let added = 0;
-    let replacing = Boolean(replacePhotoId);
+    let replaced = false;
     const errors: string[] = [];
+
     try {
       const existingCount = await db.photos.where("participantId").equals(activeId).count();
-      for (const file of Array.from(fileList)) {
-        if (!replacing && existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
+      for (const file of files) {
+        if (!targetPhotoId && existingCount + added >= maximumImages) {
+          errors.push(`The collection limit is ${maximumImages} images per participant.`);
+          break;
+        }
         try {
           const processed = await processImage(file);
-          const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId && photo.id !== replacePhotoId).first();
-          if (duplicate) { errors.push(`${file.name}: duplicate image already exists.`); continue; }
+          const duplicate = await db.photos.where("sha256").equals(processed.sha256)
+            .filter((photo) => photo.participantId === activeId && photo.id !== targetPhotoId).first();
+          if (duplicate) {
+            errors.push(`${file.name}: duplicate image already exists.`);
+            continue;
+          }
           const record: PhotoRecord = {
-            id: replacePhotoId ?? crypto.randomUUID(), participantId: activeId, category, ...(category === "pose" ? { pose } : {}),
-            originalName: file.name, mimeType: processed.mimeType, size: processed.size,
-            width: processed.width, height: processed.height, sha256: processed.sha256,
-            blob: processed.blob, reviewed: false, createdAt: Date.now(),
-            brightnessMean: processed.brightnessMean, sharpnessVariance: processed.sharpnessVariance,
+            id: targetPhotoId ?? crypto.randomUUID(),
+            participantId: activeId,
+            category,
+            ...(category === "pose" ? { pose } : {}),
+            originalName: file.name,
+            mimeType: processed.mimeType,
+            size: processed.size,
+            width: processed.width,
+            height: processed.height,
+            sha256: processed.sha256,
+            blob: processed.blob,
+            reviewed: false,
+            createdAt: Date.now(),
+            brightnessMean: processed.brightnessMean,
+            sharpnessVariance: processed.sharpnessVariance,
             qualityWarnings: processed.qualityWarnings,
           };
-          if (replacePhotoId) {
+          if (targetPhotoId) {
             await db.photos.put(record);
-            setReplacePhotoId(null);
-            replacing = false;
-          } else {
-            await db.photos.add(record);
-            added += 1;
+            replaced = true;
+            break;
           }
+          await db.photos.add(record);
+          added += 1;
         } catch (error) {
           errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
-          if (replacePhotoId) { setReplacePhotoId(null); replacing = false; }
         }
       }
-      if (added > 0 || !replacePhotoId) await clearFinalQcConfirmation(activeId);
-      const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : (replacing ? "No replacement was made." : "No images were added.");
-      setNotice([summary, ...errors.slice(0, 3)].join(" "));
+
+      if (added > 0 || replaced) await clearFinalQcConfirmation(activeId);
+      if (replaced) setNotice(["Photograph replaced locally; review the new image again.", ...errors.slice(0, 3)].join(" "));
+      else if (targetPhotoId) setNotice(["No replacement was made. The original photograph was kept.", ...errors.slice(0, 3)].join(" "));
+      else setNotice([added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.", ...errors.slice(0, 3)].join(" "));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown storage error";
       setNotice(/quota|space|storage/i.test(message)
