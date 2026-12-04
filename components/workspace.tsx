@@ -324,7 +324,10 @@ export default function Workspace() {
           await db.photos.add(record);
           added += 1;
         } catch (error) {
-          errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
+          const errorName = error instanceof Error ? error.name : "";
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          if (/quota/i.test(`${errorName} ${errorMessage}`)) throw error;
+          errors.push(`${file.name}: ${errorMessage || "Could not process file"}`);
         }
       }
 
