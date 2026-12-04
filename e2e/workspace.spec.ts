@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import JSZip from "jszip";
 
 async function makeTestImage(page: import("@playwright/test").Page) {
   const base64 = await page.evaluate(() => {
@@ -81,6 +83,21 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await page.getByRole("button", { name: "Export ZIP" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^faceset-.*\.zip$/);
+  const downloadPath = await download.path();
+  expect(downloadPath).toBeTruthy();
+  if (!downloadPath) throw new Error("The ZIP download path was not available.");
+  const archive = await JSZip.loadAsync(await readFile(downloadPath));
+  const manifestFile = archive.file("manifest.json");
+  expect(manifestFile).not.toBeNull();
+  const manifest = JSON.parse(await manifestFile!.async("string"));
+  expect(manifest.images).toHaveLength(1);
+  expect(manifest.images[0]).toMatchObject({
+    capturedYear: 2020,
+    notes: "Synthetic fixture for browser workflow testing.",
+    reviewed: true,
+  });
+  expect(manifest.participant.finalQcConfirmedAt).toEqual(expect.any(Number));
+  expect(archive.file(`images/${manifest.images[0].id}-neutral-photo.png`)).not.toBeNull();
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
