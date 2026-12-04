@@ -60,6 +60,10 @@ No specific educational background is required. Participants should:
 
 The project describes participation as an independent activity rather than a standard employment role. It does not specify a mandatory legal notice period for discontinuing participation; reasonable notice is expected.
 
+## Local data controls
+
+The application displays browser-reported storage estimates when the browser exposes the Storage API. These values are approximate, may be unavailable, and do not guarantee that storage will remain available. Participants can explicitly delete all FaceSet participant records and photographs from the current browser's local database. This does not securely erase browser backups, operating-system caches, previously exported ZIP archives, or other copies. Use device-level controls for broader cleanup.
+
 ## Privacy and responsible handling of images
 
 Facial photographs are sensitive personal and biometric-related data. Before participating or uploading photographs, review the official consent and privacy documentation. In particular, understand:
