@@ -62,6 +62,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
 
   await page.getByLabel("Captured year for neutral-photo.png").fill("2020");
   await page.getByLabel("Notes for neutral-photo.png").fill("Synthetic fixture for browser workflow testing.");
+  await page.getByRole("button", { name: "Save photo details" }).click();
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
   await page.getByLabel(/I have manually inspected my selected images/).check();
