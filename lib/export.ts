@@ -10,7 +10,7 @@ export async function exportParticipantArchive(participant: Participant, photos:
     participant: { id: participant.id, name: participant.name },
     note: "Local organizer export. Review official project instructions before external submission. 'reviewed' means participant self-check, not external approval.",
     images: photos.map(({ blob, ...photo }) => ({
-      ...photo,
+      ...(({ blob: _blob, ...metadata }) => metadata)(photo),
       file: `images/${photo.id}-${safeName(photo.originalName)}`,
     })),
   };
