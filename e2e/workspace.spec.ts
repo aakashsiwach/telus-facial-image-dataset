@@ -19,8 +19,14 @@ async function makeTestImage(page: import("@playwright/test").Page, name = "neut
   return { name, mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
 }
 
-test("loads a local participant workspace and explains privacy", async ({ page }) => {
-  await page.goto("/");
+test("loads a local participant workspace, verifies security headers and explains privacy", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response).not.toBeNull();
+  const headers = response!.headers();
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["permissions-policy"]).toContain("camera=()");
   await expect(page.getByText("Private image workspace")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose image category" })).toBeVisible();
   await expect(page.getByText("Stored on this device")).toBeVisible();
