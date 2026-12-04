@@ -29,6 +29,10 @@ This is a one-time image-submission task. The project instructions describe a ta
 
 The supplied project description also states a total reward of **$14 USD** for successful completion and says payment calculation is capped at **24 accepted images**. The 24-image payment cap is not the collection limit: participants may organize up to 30 images to allow for quality-control rejections. This repository is an independent local organizer and cannot determine official acceptance or issue payment. The task description estimates completion in up to 30 minutes.
 
+## Historical photo organization
+
+Historical photos can be annotated with an approximate capture year and optional context notes. The organizer provides chronological sorting and keeps photos with unknown years visible. Do not infer or fabricate capture dates; use an approximate year only when reasonably known.
+
 ## Image quality considerations
 
 Submissions are subject to automated and manual quality control. Images should provide useful facial information and represent natural variation, while remaining clear enough for review.
