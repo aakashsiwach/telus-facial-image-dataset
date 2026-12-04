@@ -275,7 +275,7 @@ export default function Workspace() {
             <div className="eyebrow mb-3">Collection progress</div>
             <div className="mb-2 flex items-end justify-between"><span className="text-3xl font-bold tracking-tight">{counts.reviewed}<span className="text-base font-medium text-muted"> / {minimumRequired}</span></span><span className="text-[10px] font-semibold text-muted">SELF-REVIEWED</span></div>
             <div className="h-2 overflow-hidden rounded-full bg-[#edf1ee]"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, counts.reviewed / minimumRequired * 100)}%` }}/></div>
-            <p className="mt-2 text-[11px] leading-5 text-muted">{minimumRequired} valid images are required. Collect up to {maximumImages}; {recommendedTotal} is recommended to allow for QC rejections.</p>
+            <p className="mt-2 text-[11px] leading-5 text-muted">The project requires {minimumRequired} valid images. This counter tracks your self-review, not provider-accepted images. Collect up to {maximumImages}; {recommendedTotal} is recommended to allow for QC rejections.</p>
             <div className="mt-4 space-y-3">
               {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <div key={key} className="flex items-center justify-between text-xs"><span className="text-[#4d5d55]">{categoryMeta[key].label}</span><span className="font-semibold tabular-nums">{counts[key]}</span></div>)}
             </div>
@@ -308,23 +308,6 @@ export default function Workspace() {
             </div>
           </div>
 
-          <section className="panel p-4 sm:p-5">
-            <div className="eyebrow mb-1">03 / Final preparation check</div>
-            <h2 className="text-base font-bold">Quality-control checklist</h2>
-            <p className="mt-1 text-xs leading-5 text-muted">These are preparation checks, not TELUS approval rules. The provider performs its own automated and manual QC.</p>
-            <ul className="mt-3 space-y-2 text-xs text-[#526159]">
-              <li className="flex items-center justify-between gap-3"><span>Personally reviewed images</span><strong>{counts.reviewed} / {minimumRequired} minimum</strong></li>
-              <li className="flex items-center justify-between gap-3"><span>Images collected</span><strong>{counts.all} / {maximumImages} maximum</strong></li>
-              <li className="flex items-center justify-between gap-3"><span>Requested categories represented</span><strong>{[counts.neutral, counts.pose, counts.historical].filter((count) => count > 0).length} / 3</strong></li>
-              <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
-            </ul>
-            <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
-              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
-              <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
-            </label>
-            <p className="mt-2 text-[10px] leading-4 text-muted">This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted.</p>
-          </section>
-
           <section className="panel p-5 sm:p-6">
             <div className="mb-5 flex items-center justify-between gap-3"><div><div className="eyebrow mb-1">01 / Add photographs</div><h2 className="text-lg font-bold">Choose image category</h2></div><Camera size={19} className="text-brand"/></div>
             <div className="grid gap-3 md:grid-cols-3">
@@ -354,6 +337,23 @@ export default function Workspace() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)} onMetadataChange={(changes) => updatePhotoMetadata(photo, changes)}/>)}
               </div>}
+          </section>
+
+          <section className="panel p-4 sm:p-5">
+            <div className="eyebrow mb-1">03 / Final preparation check</div>
+            <h2 className="text-base font-bold">Quality-control checklist</h2>
+            <p className="mt-1 text-xs leading-5 text-muted">These are preparation checks, not TELUS approval rules. The provider performs its own automated and manual QC.</p>
+            <ul className="mt-3 space-y-2 text-xs text-[#526159]">
+              <li className="flex items-center justify-between gap-3"><span>Personally reviewed images</span><strong>{counts.reviewed} / {minimumRequired} minimum</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Images collected</span><strong>{counts.all} / {maximumImages} maximum</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Requested categories represented</span><strong>{[counts.neutral, counts.pose, counts.historical].filter((count) => count > 0).length} / 3</strong></li>
+              <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
+            </ul>
+            <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
+              <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
+            </label>
+            <p className="mt-2 text-[10px] leading-4 text-muted">This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted.</p>
           </section>
 
           <div className="flex items-start gap-2 px-1 text-[11px] leading-5 text-muted"><FileImage size={14} className="mt-0.5 shrink-0"/> This tool organizes local files only. It does not perform facial recognition, verify identity, submit images to TELUS, or determine official QC acceptance.</div>
