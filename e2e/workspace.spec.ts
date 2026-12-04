@@ -109,7 +109,8 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
-  await expect(page.getByText("No photographs in this view")).toBeVisible();
+  await expect(page.getByText("neutral-photo.png")).toHaveCount(0);
+  await expect(page.getByText("second-photo.png")).toBeVisible();
 });
 
 test("keeps photographs isolated between participant workspaces", async ({ page }) => {
