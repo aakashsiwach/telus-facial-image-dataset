@@ -50,7 +50,49 @@ export default function Workspace() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const privacyDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   const uploadLockRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = showPrivacy ? privacyDialogRef.current : showDeleteAll ? deleteDialogRef.current : null;
+    if (!dialog) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const getFocusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ));
+    const focusable = getFocusable();
+    (focusable[0] ?? dialog).focus();
+    function handleDialogKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (showPrivacy) setShowPrivacy(false);
+        else setShowDeleteAll(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = getFocusable();
+      if (!items.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleDialogKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleDialogKeyDown);
+      previousFocus?.focus();
+    };
+  }, [showPrivacy, showDeleteAll]);
 
   useEffect(() => {
     const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
@@ -497,8 +539,8 @@ export default function Workspace() {
         </section>
       </div>
 
-      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description"><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
-      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
+      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description" ref={deleteDialogRef} tabIndex={-1}><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
+      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title" ref={privacyDialogRef} tabIndex={-1}><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
     </main>
   );
 }
