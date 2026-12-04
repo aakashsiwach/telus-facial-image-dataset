@@ -157,6 +157,7 @@ test("reports browser storage and deletes all local application records", async 
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
-  await expect(page.getByRole("status")).toContainText("All previous participant and photo records were deleted");
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByText("No photographs in this view")).toBeVisible();
+  await expect(page.getByText(/All previous participant and photo records were deleted/)).toBeVisible();
 });
