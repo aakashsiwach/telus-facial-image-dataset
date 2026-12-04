@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import {
-  Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen,
+  Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen, AlertTriangle,
   Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
 } from "lucide-react";
 import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
@@ -71,6 +71,7 @@ export default function Workspace() {
   const counts = useMemo(() => ({
     all: photos.length,
     reviewed: photos.filter((photo) => photo.reviewed).length,
+    qualityWarnings: photos.filter((photo) => (photo.qualityWarnings?.length ?? 0) > 0).length,
     neutral: photos.filter((photo) => photo.category === "neutral").length,
     pose: photos.filter((photo) => photo.category === "pose").length,
     historical: photos.filter((photo) => photo.category === "historical").length,
@@ -126,13 +127,15 @@ export default function Workspace() {
         if (photos.length + added >= 30) { errors.push("The collection limit is 30 images per participant."); break; }
         try {
           const processed = await processImage(file);
-          const duplicate = await db.photos.where("sha256").equals(processed.sha256).first();
+          const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId).first();
           if (duplicate) { errors.push(`${file.name}: duplicate image already exists.`); continue; }
           const record: PhotoRecord = {
             id: crypto.randomUUID(), participantId: activeId, category, ...(category === "pose" ? { pose } : {}),
             originalName: file.name, mimeType: processed.mimeType, size: processed.size,
             width: processed.width, height: processed.height, sha256: processed.sha256,
             blob: processed.blob, reviewed: false, createdAt: Date.now(),
+            brightnessMean: processed.brightnessMean, sharpnessVariance: processed.sharpnessVariance,
+            qualityWarnings: processed.qualityWarnings,
           };
           await db.photos.add(record);
           added += 1;
@@ -252,6 +255,7 @@ export default function Workspace() {
 
           <section className="panel p-5 sm:p-6">
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
+            {counts.qualityWarnings > 0 && <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#eadfca] bg-[#fffaf0] p-3 text-xs leading-5 text-[#745b2c]"><AlertTriangle size={15} className="mt-0.5 shrink-0"/><span>{counts.qualityWarnings} image{counts.qualityWarnings === 1 ? " has" : "s have"} advisory quality warning{counts.qualityWarnings === 1 ? "" : "s"}. Review each warning manually; these checks do not determine face visibility or official acceptance.</span></div>}
             {!visiblePhotos.length ? <div className="rounded-xl border border-dashed border-line py-12 text-center"><FolderOpen className="mx-auto mb-3 text-[#91a198]" size={25}/><p className="text-sm font-semibold">No photographs in this view</p><p className="mt-1 text-xs text-muted">Choose a category above and add images from your device.</p></div> :
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)}/>)}
@@ -276,6 +280,6 @@ function PhotoTile({ photo, onReview, onRemove }: { photo: PhotoRecord; onReview
   }, [photo.blob]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
     <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
-    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}<button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
+    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}<button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
