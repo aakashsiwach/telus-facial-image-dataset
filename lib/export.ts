@@ -9,8 +9,21 @@ export async function exportParticipantArchive(participant: Participant, photos:
     exportedAt: new Date().toISOString(),
     participant: { id: participant.id, name: participant.name },
     note: "Local organizer export. Review official project instructions before external submission. 'reviewed' means participant self-check, not external approval.",
-    images: photos.map(({ blob, ...photo }) => ({
-      ...(({ blob: _blob, ...metadata }) => metadata)(photo),
+    images: photos.map((photo) => ({
+      id: photo.id,
+      participantId: photo.participantId,
+      category: photo.category,
+      pose: photo.pose,
+      originalName: photo.originalName,
+      mimeType: photo.mimeType,
+      size: photo.size,
+      width: photo.width,
+      height: photo.height,
+      sha256: photo.sha256,
+      reviewed: photo.reviewed,
+      createdAt: photo.createdAt,
+      capturedYear: photo.capturedYear,
+      notes: photo.notes,
       file: `images/${photo.id}-${safeName(photo.originalName)}`,
     })),
   };
