@@ -40,7 +40,7 @@ export default function Workspace() {
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const participants = useObservable(() => liveQuery(() => db.participants.orderBy("createdAt").toArray()), [], []);
+  const participants = useObservable<Participant[]>(() => liveQuery(() => db.participants.orderBy("createdAt").toArray()), [], [] as Participant[]);
   const photos = useObservable<PhotoRecord[]>(
     () => liveQuery(() => activeId ? db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt") : Promise.resolve([] as PhotoRecord[])),
     [activeId],
