@@ -261,8 +261,8 @@ export default function Workspace() {
 
           <div className="rounded-2xl border border-line bg-white p-4">
             <div className="text-sm font-bold">Project reward information</div>
-            <p className="mt-1 text-xs leading-5 text-muted">The project description states a total reward of ${projectRewardUsd} USD for successful completion. Payment calculation is capped at ${paymentCapAcceptedImages} accepted images. This local organizer cannot determine provider QC acceptance or issue payment.</p>
-            <p className="mt-1 text-[11px] text-muted">Expected task duration: up to ${expectedTaskDurationMinutes} minutes · one-time submission.</p>
+            <p className="mt-1 text-xs leading-5 text-muted">{`The project description states a total reward of ${projectRewardUsd} USD for successful completion. Payment calculation is capped at ${paymentCapAcceptedImages} accepted images. This local organizer cannot determine provider QC acceptance or issue payment.`}</p>
+            <p className="mt-1 text-[11px] text-muted">{`Expected task duration: up to ${expectedTaskDurationMinutes} minutes · one-time submission.`}</p>
           </div>
 
           <div className={`rounded-2xl border p-4 ${readiness ? "border-[#c8e3d3] bg-[#eff8f2]" : "border-[#eadfca] bg-[#fffaf0]"}`}>
