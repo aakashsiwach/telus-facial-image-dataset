@@ -9,7 +9,7 @@ import {
 import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
 import { processImage } from "@/lib/image-processing";
 import { exportParticipantArchive } from "@/lib/export";
-import { participantNameSchema } from "@/lib/validation";
+import { expectedTaskDurationMinutes, maximumImages, minimumRequired, paymentCapAcceptedImages, participantNameSchema, projectRewardUsd, recommendedTotal } from "@/lib/validation";
 import type { ImageCategory, Participant, PhotoRecord, PoseDirection } from "@/types";
 
 const categoryMeta: Record<ImageCategory, { label: string; short: string; hint: string }> = {
@@ -17,6 +17,8 @@ const categoryMeta: Record<ImageCategory, { label: string; short: string; hint: 
   pose: { label: "Head-pose photos", short: "Head pose", hint: "Photographs captured in the directions specified by the official task instructions." },
   historical: { label: "Historical photos", short: "Historical", hint: "Older photographs from your own gallery that represent earlier appearance over time." },
 };
+const ACTIVE_PARTICIPANT_STORAGE_KEY = "faceset-active-participant";
+
 const poseOptions: { value: PoseDirection; label: string }[] = [
   { value: "front", label: "Front" }, { value: "left", label: "Turn left" }, { value: "right", label: "Turn right" },
   { value: "up", label: "Look up" }, { value: "down", label: "Look down" }, { value: "other", label: "Other / assigned" },
@@ -62,12 +64,34 @@ export default function Workspace() {
 
   useEffect(() => {
     let alive = true;
-    ensureDefaultParticipant().then((participant) => {
-      if (alive) setActiveId((current) => current || participant.id);
-    }).catch(() => setNotice("Could not open local storage. Check browser storage permissions."));
+    async function restoreWorkspace() {
+      try {
+        const savedId = window.localStorage.getItem(ACTIVE_PARTICIPANT_STORAGE_KEY);
+        const savedParticipant = savedId ? await db.participants.get(savedId) : undefined;
+        const participant = savedParticipant ?? await ensureDefaultParticipant();
+        if (alive) setActiveId(participant.id);
+      } catch {
+        try {
+          const participant = await ensureDefaultParticipant();
+          if (alive) setActiveId(participant.id);
+        } catch {
+          if (alive) setNotice("Could not open local storage. Check browser storage permissions.");
+        }
+      }
+    }
+    void restoreWorkspace();
     if (typeof navigator !== "undefined" && navigator.storage?.persist) navigator.storage.persist().catch(() => false);
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    if (!activeId) return;
+    try {
+      window.localStorage.setItem(ACTIVE_PARTICIPANT_STORAGE_KEY, activeId);
+    } catch {
+      setNotice("The active workspace could not be remembered by this browser.");
+    }
+  }, [activeId]);
 
   const counts = useMemo(() => ({
     all: photos.length,
@@ -78,7 +102,7 @@ export default function Workspace() {
     historical: photos.filter((photo) => photo.category === "historical").length,
   }), [photos]);
   const visiblePhotos = useMemo(() => filter === "all" ? photos : photos.filter((photo) => photo.category === filter), [photos, filter]);
-  const readiness = counts.reviewed >= 20;
+  const readiness = counts.reviewed >= minimumRequired;
 
   useEffect(() => {
     if (!activeId) { setConsentConfirmed(false); setConsentLoadedFor(""); return; }
@@ -136,7 +160,7 @@ export default function Workspace() {
     const errors: string[] = [];
     try {
       for (const file of Array.from(fileList)) {
-        if (photos.length + added >= 30) { errors.push("The collection limit is 30 images per participant."); break; }
+        if (photos.length + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
         try {
           const processed = await processImage(file);
           const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId).first();
@@ -214,9 +238,9 @@ export default function Workspace() {
 
           <section className="panel p-4">
             <div className="eyebrow mb-3">Collection progress</div>
-            <div className="mb-2 flex items-end justify-between"><span className="text-3xl font-bold tracking-tight">{counts.reviewed}<span className="text-base font-medium text-muted"> / 20</span></span><span className="text-[10px] font-semibold text-muted">SELF-REVIEWED</span></div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#edf1ee]"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, counts.reviewed / 20 * 100)}%` }}/></div>
-            <p className="mt-2 text-[11px] leading-5 text-muted">20 reviewed images is the task minimum. 30 is the recommended collection size.</p>
+            <div className="mb-2 flex items-end justify-between"><span className="text-3xl font-bold tracking-tight">{counts.reviewed}<span className="text-base font-medium text-muted"> / {minimumRequired}</span></span><span className="text-[10px] font-semibold text-muted">SELF-REVIEWED</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#edf1ee]"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, counts.reviewed / minimumRequired * 100)}%` }}/></div>
+            <p className="mt-2 text-[11px] leading-5 text-muted">{minimumRequired} valid images are required. Collect up to {maximumImages}; {recommendedTotal} is recommended to allow for QC rejections.</p>
             <div className="mt-4 space-y-3">
               {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <div key={key} className="flex items-center justify-between text-xs"><span className="text-[#4d5d55]">{categoryMeta[key].label}</span><span className="font-semibold tabular-nums">{counts[key]}</span></div>)}
             </div>
@@ -235,11 +259,17 @@ export default function Workspace() {
             <button className="btn btn-secondary self-start sm:self-auto" onClick={exportArchive} disabled={!photos.length || busy}><Archive size={15}/> Export ZIP</button>
           </div>
 
+          <div className="rounded-2xl border border-line bg-white p-4">
+            <div className="text-sm font-bold">Project reward information</div>
+            <p className="mt-1 text-xs leading-5 text-muted">The project description states a total reward of ${projectRewardUsd} USD for successful completion. Payment calculation is capped at ${paymentCapAcceptedImages} accepted images. This local organizer cannot determine provider QC acceptance or issue payment.</p>
+            <p className="mt-1 text-[11px] text-muted">Expected task duration: up to ${expectedTaskDurationMinutes} minutes · one-time submission.</p>
+          </div>
+
           <div className={`rounded-2xl border p-4 ${readiness ? "border-[#c8e3d3] bg-[#eff8f2]" : "border-[#eadfca] bg-[#fffaf0]"}`}>
             <div className="flex items-start gap-3">
               {readiness ? <CheckCircle2 className="mt-0.5 text-brand" size={19}/> : <CircleHelp className="mt-0.5 text-[#9b7533]" size={19}/>}
-              <div className="flex-1"><div className="text-sm font-bold">{readiness ? "Minimum self-review target reached" : "Collection in progress"}</div><p className="mt-1 text-xs leading-5 text-muted">{readiness ? "You have marked at least 20 images as personally reviewed. This is not a guarantee of acceptance by TELUS." : `Review ${20 - counts.reviewed} more image${20 - counts.reviewed === 1 ? "" : "s"} to reach the minimum preparation target. Only the project provider can determine final acceptance.`}</p></div>
-              <span className="whitespace-nowrap text-xs font-bold tabular-nums">{counts.all} / 30</span>
+              <div className="flex-1"><div className="text-sm font-bold">{readiness ? "Minimum self-review target reached" : "Collection in progress"}</div><p className="mt-1 text-xs leading-5 text-muted">{readiness ? "You have marked at least 20 images as personally reviewed. This is not a guarantee of acceptance by TELUS." : `Review ${minimumRequired - counts.reviewed} more image${minimumRequired - counts.reviewed === 1 ? "" : "s"} to reach the minimum self-review target. Only the project provider can determine final acceptance.`}</p></div>
+              <span className="whitespace-nowrap text-xs font-bold tabular-nums">{counts.all} / {maximumImages}</span>
             </div>
           </div>
 
@@ -257,7 +287,7 @@ export default function Workspace() {
               <button className="dropzone flex w-full flex-col items-center px-4 py-8 text-center" onClick={() => inputRef.current?.click()} disabled={busy || !consentConfirmed || consentLoadedFor !== activeId}>
                 <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand/10 text-brand"><UploadCloud size={21}/></div>
                 <span className="text-sm font-bold">{busy ? "Processing images…" : "Select photographs from this device"}</span>
-                <span className="mt-1 text-xs text-muted">JPG, PNG or WebP · up to 15 MB per image · minimum 320 × 320 px</span>
+                <span className="mt-1 text-xs text-muted">JPG, PNG or WebP · up to 15 MB each · minimum 320 × 320 px · up to {maximumImages} images</span>
                 <span className="mt-3 btn btn-primary">{busy ? "Please wait" : consentConfirmed ? "Browse images" : "Confirm permission to continue"}</span>
               </button>
               <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={!consentConfirmed || consentLoadedFor !== activeId || busy} onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
