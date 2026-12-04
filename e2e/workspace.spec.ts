@@ -145,3 +145,22 @@ test("rejects unsupported file types before storing them", async ({ page }) => {
   await expect(page.getByRole("status")).toContainText("Use a JPG, PNG or WebP image");
   await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
+
+
+test("shows category-specific capture guidance and supports retaking a photo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await expect(page.getByText("Face the camera directly at eye level.")).toBeVisible();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "first.png"));
+  await expect(page.getByText("first.png")).toBeVisible();
+  await page.getByRole("button", { name: "Replace first.png" }).click();
+  await input.setInputFiles(await makeTestImage(page, "retake.png", 1));
+  await expect(page.getByText("retake.png")).toBeVisible();
+  await expect(page.getByText("first.png")).toHaveCount(0);
+  await page.getByRole("button", { name: /Head-pose photos/ }).click();
+  await expect(page.getByText("Follow the exact directions shown in your official task.")).toBeVisible();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
+  await expect(page.getByText("Choose genuine older photos from your own collection.")).toBeVisible();
+});
