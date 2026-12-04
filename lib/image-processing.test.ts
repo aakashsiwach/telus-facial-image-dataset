@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { processImage } from "@/lib/image-processing";
 
 function patternedImageFile() {
-  return new File([new Uint8Array([1, 2, 3])], "fixture.png", { type: "image/png" });
+  const file = new File([new Uint8Array([1, 2, 3])], "fixture.png", { type: "image/png" });
+  Object.defineProperty(file, "arrayBuffer", {
+    configurable: true,
+    value: async () => new Uint8Array([1, 2, 3]).buffer,
+  });
+  return file;
 }
 
 describe("processImage resilience", () => {
