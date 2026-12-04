@@ -265,7 +265,7 @@ export default function Workspace() {
             width: processed.width,
             height: processed.height,
             sha256: processed.sha256,
-            blob: processed.blob,
+            imageData: await processed.blob.arrayBuffer(),
             reviewed: false,
             createdAt: Date.now(),
             brightnessMean: processed.brightnessMean,
@@ -519,7 +519,9 @@ function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: {
     }
   }
   useEffect(() => {
-    const url = URL.createObjectURL(photo.blob);
+    const imageBlob = photo.imageData ? new Blob([photo.imageData], { type: photo.mimeType }) : photo.blob;
+    if (!imageBlob) return;
+    const url = URL.createObjectURL(imageBlob);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
   }, [photo.blob]);
