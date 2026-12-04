@@ -101,6 +101,7 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   });
   expect(manifest.participant.finalQcConfirmedAt).toEqual(expect.any(Number));
   expect(archive.file(`images/${manifest.images[0].id}-neutral-photo.png`)).not.toBeNull();
+  await expect(page.getByRole("button", { name: "Export ZIP" })).toBeEnabled();
 
   // Changing the collection invalidates the previous final QC confirmation.
   await fileInput.setInputFiles(await makeTestImage(page, "second-photo.png", 1));
