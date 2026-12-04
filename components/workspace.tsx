@@ -155,13 +155,13 @@ export default function Workspace() {
     }
   }
 
-  async function clearFinalQcConfirmation() {
-    if (!activeId) return;
-    const participant = await db.participants.get(activeId);
+  async function clearFinalQcConfirmation(participantId: string = activeId) {
+    if (!participantId) return;
+    const participant = await db.participants.get(participantId);
     if (!participant?.finalQcConfirmedAt) return;
     delete participant.finalQcConfirmedAt;
     await db.participants.put(participant);
-    setFinalQcConfirmed(false);
+    if (participantId === activeId) setFinalQcConfirmed(false);
   }
 
   async function createParticipant() {
@@ -213,7 +213,7 @@ export default function Workspace() {
           errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
         }
       }
-      if (added > 0) await clearFinalQcConfirmation();
+      if (added > 0) await clearFinalQcConfirmation(activeId);
       const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.";
       setNotice([summary, ...errors.slice(0, 3)].join(" "));
     } finally {
@@ -224,7 +224,7 @@ export default function Workspace() {
 
   async function toggleReviewed(photo: PhotoRecord) {
     await db.photos.update(photo.id, { reviewed: !photo.reviewed });
-    await clearFinalQcConfirmation();
+    await clearFinalQcConfirmation(photo.participantId);
   }
   async function updatePhotoMetadata(photo: PhotoRecord, changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>): Promise<boolean> {
     if (changes.capturedYear !== undefined && changes.capturedYear !== null) {
@@ -240,7 +240,7 @@ export default function Workspace() {
     }
     try {
       await db.photos.update(photo.id, changes);
-      await clearFinalQcConfirmation();
+      await clearFinalQcConfirmation(photo.participantId);
       return true;
     } catch {
       setNotice("Could not save photo details. Please try again.");
@@ -250,7 +250,7 @@ export default function Workspace() {
   async function removePhoto(photo: PhotoRecord) {
     if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
     await db.photos.delete(photo.id);
-    await clearFinalQcConfirmation();
+    await clearFinalQcConfirmation(photo.participantId);
   }
   async function exportArchive() {
     if (!activeParticipant) return;
@@ -287,12 +287,12 @@ export default function Workspace() {
         <aside className="space-y-4">
           <section className="panel p-4">
             <div className="mb-3 flex items-center justify-between"><div className="eyebrow">Local participants</div><Users size={15} className="text-muted"/></div>
-            <select aria-label="Select participant" className="field" value={activeId} onChange={(event) => setActiveId(event.target.value)}>
+            <select aria-label="Select participant" className="field" disabled={busy || qcSaving} value={activeId} onChange={(event) => setActiveId(event.target.value)}>
               {participants.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
             </select>
-            <button className="btn btn-secondary mt-3 w-full" onClick={() => setShowNew(!showNew)}><Plus size={14}/> Add participant</button>
+            <button className="btn btn-secondary mt-3 w-full" disabled={busy || qcSaving} onClick={() => setShowNew(!showNew)}><Plus size={14}/> Add participant</button>
             {showNew && <div className="mt-3 space-y-2"><input className="field" aria-label="Participant name" placeholder="Participant name" value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => event.key === "Enter" && createParticipant()}/><div className="flex gap-2"><button className="btn btn-primary flex-1" onClick={createParticipant}>Create</button><button className="btn btn-secondary" onClick={() => setShowNew(false)}>Cancel</button></div></div>}
-            {participants.length > 1 && <button className="mt-3 flex items-center gap-2 text-xs text-red-700" onClick={removeParticipant}><Trash2 size={13}/> Delete selected participant</button>}
+            {participants.length > 1 && <button className="mt-3 flex items-center gap-2 text-xs text-red-700" disabled={busy || qcSaving} onClick={removeParticipant}><Trash2 size={13}/> Delete selected participant</button>}
           </section>
 
           <section className="panel p-4">
