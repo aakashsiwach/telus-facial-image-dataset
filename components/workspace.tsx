@@ -508,6 +508,11 @@ function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: {
   const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
   const [notes, setNotes] = useState(photo.notes ?? "");
   const [metadataDirty, setMetadataDirty] = useState(false);
+  useEffect(() => {
+    setCapturedYear(photo.capturedYear?.toString() ?? "");
+    setNotes(photo.notes ?? "");
+    setMetadataDirty(false);
+  }, [photo.capturedYear, photo.notes]);
   const [savingMetadata, setSavingMetadata] = useState(false);
   async function saveMetadata() {
     setSavingMetadata(true);
@@ -524,7 +529,7 @@ function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: {
     const url = URL.createObjectURL(imageBlob);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [photo.blob]);
+  }, [photo.blob, photo.imageData, photo.mimeType]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
     <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><div className="absolute right-2 top-2 flex gap-1"><button aria-label={`Replace ${photo.originalName}`} title="Replace photograph" className="rounded-md bg-white/90 p-1.5 text-brand shadow-sm" onClick={onReplace}><Camera size={13}/></button><button type="button" aria-label={`Remove ${photo.originalName}`} className="rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div></div>
     <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
