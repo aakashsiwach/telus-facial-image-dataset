@@ -212,7 +212,8 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   await expect(page.getByText("unknown-year.png")).toBeVisible();
   await page.getByLabel("Captured year for older.png").fill("1998");
   await page.getByRole("button", { name: "Save photo details" }).click();
-  await expect(page.getByRole("button", { name: "Photo details saved" })).toBeDisabled();
+  const olderCard = page.locator("article").filter({ hasText: "older.png" });
+  await expect(olderCard.getByRole("button", { name: "Photo details saved" })).toBeDisabled();
   await expect(page.getByLabel("Captured year for older.png")).toHaveValue("1998");
 
   // Verify the metadata was persisted, not merely held in the card's local form state.
