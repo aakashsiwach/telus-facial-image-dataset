@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateDimensions, validateImageFile, participantNameSchema, MAX_FILE_BYTES } from "./validation";
+import { validateDimensions, validateImageFile, participantNameSchema, MAX_FILE_BYTES, minimumRequired, maximumImages, recommendedTotal, paymentCapAcceptedImages, projectRewardUsd, expectedTaskDurationMinutes } from "./validation";
 
 describe("image validation", () => {
   it("accepts supported image formats within the size limit", () => {
@@ -23,5 +23,20 @@ describe("participant names", () => {
   it("trims valid names and rejects empty names", () => {
     expect(participantNameSchema.parse("  Participant A  ")).toBe("Participant A");
     expect(participantNameSchema.safeParse("  ").success).toBe(false);
+  });
+});
+
+describe("official project collection targets", () => {
+  it("keeps the 24-image payment cap separate from the 30-image collection limit", () => {
+    expect(minimumRequired).toBe(20);
+    expect(maximumImages).toBe(30);
+    expect(recommendedTotal).toBe(30);
+    expect(paymentCapAcceptedImages).toBe(24);
+    expect(paymentCapAcceptedImages).toBeLessThan(maximumImages);
+  });
+
+  it("documents the stated reward and expected task duration", () => {
+    expect(projectRewardUsd).toBe(14);
+    expect(expectedTaskDurationMinutes).toBe(30);
   });
 });

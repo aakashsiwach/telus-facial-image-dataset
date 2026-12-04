@@ -6,6 +6,7 @@ export interface Participant {
   name: string;
   createdAt: number;
   consentConfirmedAt?: number;
+  finalQcConfirmedAt?: number;
 }
 
 export interface PhotoRecord {
