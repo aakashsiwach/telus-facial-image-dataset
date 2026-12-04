@@ -29,16 +29,19 @@ export async function processImage(file: File): Promise<ProcessedImage> {
     sampleCanvas.width = 96;
     sampleCanvas.height = 96;
     const sampleContext = sampleCanvas.getContext("2d", { willReadFrequently: true });
-    const quality = sampleContext
-      ? (() => {
-          sampleContext.drawImage(bitmap, 0, 0, 96, 96);
-          return analyzeImagePixels(sampleContext.getImageData(0, 0, 96, 96).data, 96, 96);
-        })()
-      : {
-          brightnessMean: 0,
-          sharpnessVariance: 0,
-          warnings: ["Basic quality checks are unavailable; inspect this image manually."],
-        };
+    let quality: { brightnessMean: number; sharpnessVariance: number; warnings: string[] };
+    try {
+      if (!sampleContext) throw new Error("Canvas 2D context is unavailable.");
+      sampleContext.drawImage(bitmap, 0, 0, 96, 96);
+      quality = analyzeImagePixels(sampleContext.getImageData(0, 0, 96, 96).data, 96, 96);
+    } catch {
+      // A sampling failure should not discard a decodable image. Quality analysis is advisory.
+      quality = {
+        brightnessMean: 0,
+        sharpnessVariance: 0,
+        warnings: ["Basic quality checks could not run; inspect this image manually."],
+      };
+    }
 
     const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
