@@ -222,20 +222,21 @@ export default function Workspace() {
     await db.photos.update(photo.id, { reviewed: !photo.reviewed });
     await clearFinalQcConfirmation();
   }
-  async function updatePhotoMetadata(photo: PhotoRecord, changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) {
+  async function updatePhotoMetadata(photo: PhotoRecord, changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>): Promise<boolean> {
     if (changes.capturedYear !== undefined && changes.capturedYear !== null) {
       const currentYear = new Date().getFullYear();
       if (!Number.isInteger(changes.capturedYear) || changes.capturedYear < 1900 || changes.capturedYear > currentYear) {
         setNotice(`Enter a year between 1900 and ${currentYear}.`);
-        return;
+        return false;
       }
     }
     if (changes.notes !== undefined && changes.notes.length > 500) {
       setNotice("Notes must be 500 characters or fewer.");
-      return;
+      return false;
     }
     await db.photos.update(photo.id, changes);
     await clearFinalQcConfirmation();
+    return true;
   }
   async function removePhoto(photo: PhotoRecord) {
     if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
@@ -378,8 +379,18 @@ export default function Workspace() {
   );
 }
 
-function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => void }) {
+function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
   const [src, setSrc] = useState("");
+  const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
+  const [notes, setNotes] = useState(photo.notes ?? "");
+  const [metadataDirty, setMetadataDirty] = useState(false);
+  const [savingMetadata, setSavingMetadata] = useState(false);
+  async function saveMetadata() {
+    setSavingMetadata(true);
+    const saved = await onMetadataChange({ capturedYear: capturedYear.trim() ? Number(capturedYear) : undefined, notes: notes.trim() || undefined });
+    setSavingMetadata(false);
+    if (saved) setMetadataDirty(false);
+  }
   useEffect(() => {
     const url = URL.createObjectURL(photo.blob);
     setSrc(url);
@@ -389,11 +400,12 @@ function PhotoTile({ photo, onReview, onRemove, onMetadataChange }: { photo: Pho
     <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
     <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
       <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
-        <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} defaultValue={photo.capturedYear ?? ""} onBlur={(event) => { const value = event.currentTarget.value.trim(); onMetadataChange({ capturedYear: value ? Number(value) : undefined }); }} className="field mt-1 py-1 text-xs"/>
+        <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} value={capturedYear} onChange={(event) => { setCapturedYear(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
       </label>
       <label className="mt-2 block text-[10px] font-semibold text-muted">Notes (optional)
-        <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} defaultValue={photo.notes ?? ""} onBlur={(event) => onMetadataChange({ notes: event.currentTarget.value.trim() || undefined })} className="field mt-1 py-1 text-xs"/>
+        <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
       </label>
+      <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : "Save photo details"}</button>
       <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
   </article>;
 }
