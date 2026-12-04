@@ -35,6 +35,10 @@ The local organizer displays category-specific reminders for neutral selfies, as
 
 Category counts and progress bars summarize the participant's locally organized collection. They are not required per-category quotas and do not indicate provider acceptance.
 
+## Historical photo organization
+
+Historical photos can be annotated with an approximate capture year and optional context notes. The organizer provides chronological sorting and keeps photos with unknown years visible. Do not infer or fabricate capture dates; use an approximate year only when reasonably known.
+
 ## Image quality considerations
 
 Submissions are subject to automated and manual quality control. Images should provide useful facial information and represent natural variation, while remaining clear enough for review.
@@ -65,6 +69,10 @@ No specific educational background is required. Participants should:
 ## Independent participation
 
 The project describes participation as an independent activity rather than a standard employment role. It does not specify a mandatory legal notice period for discontinuing participation; reasonable notice is expected.
+
+## Local data controls
+
+The application displays browser-reported storage estimates when the browser exposes the Storage API. These values are approximate, may be unavailable, and do not guarantee that storage will remain available. Participants can explicitly delete all FaceSet participant records and photographs from the current browser's local database. This does not securely erase browser backups, operating-system caches, previously exported ZIP archives, or other copies. Use device-level controls for broader cleanup.
 
 ## Privacy and responsible handling of images
 
