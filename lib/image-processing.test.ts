@@ -18,9 +18,7 @@ describe("processImage resilience", () => {
       getImageData: vi.fn(() => { throw new Error("Canvas readback disabled"); }),
     };
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
-    vi.stubGlobal("crypto", {
-      subtle: { digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer) },
-    });
+    vi.spyOn(crypto.subtle, "digest").mockResolvedValue(new Uint8Array(32).buffer);
 
     const result = await processImage(patternedImageFile());
 
