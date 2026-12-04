@@ -195,13 +195,18 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   await page.goto("/");
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
   await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(await makeTestImage(page, "older.png"));
   await expect(page.getByText("older.png")).toBeVisible();
-  await page.getByRole("button", { name: /Historical photos/ }).click();
   await page.getByLabel("Captured year for older.png").fill("1998");
   await page.getByRole("button", { name: "Save photo details" }).click();
-  await expect(page.getByRole("button", { name: "Photo details saved" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Photo details saved" })).toBeDisabled();
+  await expect(page.getByLabel("Captured year for older.png")).toHaveValue("1998");
+
+  // Verify the metadata was persisted, not merely held in the card's local form state.
+  await page.reload();
+  await expect(page.getByText("older.png")).toBeVisible();
   await expect(page.getByLabel("Captured year for older.png")).toHaveValue("1998");
   await page.getByRole("button", { name: "Historical", exact: true }).click();
   await expect(page.getByText("Historical photo timeline")).toBeVisible();
