@@ -104,7 +104,7 @@ export default function Workspace() {
     historical: photos.filter((photo) => photo.category === "historical").length,
   }), [photos]);
   const visiblePhotos = useMemo(() => filter === "all" ? photos : photos.filter((photo) => photo.category === filter), [photos, filter]);
-  const readiness = counts.reviewed >= minimumRequired;
+  const readiness = counts.reviewed >= minimumRequired && counts.reviewed === counts.all && finalQcConfirmed;
 
   useEffect(() => {
     if (!activeId) { setConsentConfirmed(false); setConsentLoadedFor(""); setFinalQcConfirmed(false); setQcLoadedFor(""); return; }
@@ -149,6 +149,15 @@ export default function Workspace() {
       setFinalQcConfirmed(previousValue);
       setNotice("Could not save the final QC confirmation. Please try again.");
     }
+  }
+
+  async function clearFinalQcConfirmation() {
+    if (!activeId) return;
+    const participant = await db.participants.get(activeId);
+    if (!participant?.finalQcConfirmedAt) return;
+    delete participant.finalQcConfirmedAt;
+    await db.participants.put(participant);
+    setFinalQcConfirmed(false);
   }
 
   async function createParticipant() {
@@ -200,6 +209,7 @@ export default function Workspace() {
           errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
         }
       }
+      if (added > 0) await clearFinalQcConfirmation();
       const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.";
       setNotice([summary, ...errors.slice(0, 3)].join(" "));
     } finally {
@@ -210,6 +220,7 @@ export default function Workspace() {
 
   async function toggleReviewed(photo: PhotoRecord) {
     await db.photos.update(photo.id, { reviewed: !photo.reviewed });
+    await clearFinalQcConfirmation();
   }
   async function updatePhotoMetadata(photo: PhotoRecord, changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) {
     if (changes.capturedYear !== undefined && changes.capturedYear !== null) {
@@ -224,10 +235,12 @@ export default function Workspace() {
       return;
     }
     await db.photos.update(photo.id, changes);
+    await clearFinalQcConfirmation();
   }
   async function removePhoto(photo: PhotoRecord) {
     if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
     await db.photos.delete(photo.id);
+    await clearFinalQcConfirmation();
   }
   async function exportArchive() {
     if (!activeParticipant) return;
@@ -350,7 +363,7 @@ export default function Workspace() {
               <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
             </ul>
             <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
-              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy || counts.all === 0 || counts.reviewed !== counts.all} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
               <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
             </label>
             <p className="mt-2 text-[10px] leading-4 text-muted">This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted.</p>
