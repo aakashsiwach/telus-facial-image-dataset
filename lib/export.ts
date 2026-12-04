@@ -7,7 +7,7 @@ export async function exportParticipantArchive(participant: Participant, photos:
   const manifest = {
     application: "FaceSet",
     exportedAt: new Date().toISOString(),
-    participant: { id: participant.id, name: participant.name },
+    participant: { id: participant.id, name: participant.name, finalQcConfirmedAt: participant.finalQcConfirmedAt },
     note: "Local organizer export. Review official project instructions before external submission. 'reviewed' means participant self-check, not external approval.",
     images: photos.map((photo) => ({
       id: photo.id,
