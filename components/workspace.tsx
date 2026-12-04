@@ -200,8 +200,9 @@ export default function Workspace() {
     let added = 0;
     const errors: string[] = [];
     try {
+      const existingCount = await db.photos.where("participantId").equals(activeId).count();
       for (const file of Array.from(fileList)) {
-        if (photos.length + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
+        if (existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
         try {
           const processed = await processImage(file);
           const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId).first();
