@@ -145,3 +145,18 @@ test("rejects unsupported file types before storing them", async ({ page }) => {
   await expect(page.getByRole("status")).toContainText("Use a JPG, PNG or WebP image");
   await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
+
+
+test("reports browser storage and deletes all local application records", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByText(/Estimated site storage:|Browser storage estimates are unavailable/)).toBeVisible();
+  await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Delete all local data?" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
+  await expect(page.getByRole("status")).toContainText("All previous participant and photo records were deleted");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+});
