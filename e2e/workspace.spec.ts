@@ -201,6 +201,8 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   await page.getByRole("button", { name: /Historical photos/ }).click();
   await page.getByLabel("Captured year for older.png").fill("1998");
   await page.getByRole("button", { name: "Save photo details" }).click();
+  await expect(page.getByRole("button", { name: "Photo details saved" })).toBeEnabled();
+  await expect(page.getByLabel("Captured year for older.png")).toHaveValue("1998");
   await page.getByRole("button", { name: "Historical", exact: true }).click();
   await expect(page.getByText("Historical photo timeline")).toBeVisible();
   await expect(page.getByLabel("Sort historical photographs")).toHaveValue("year-newest");
