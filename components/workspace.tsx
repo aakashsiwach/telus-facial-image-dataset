@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
-import { useObservable } from "dexie-react-hooks";
 import {
   Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen,
   Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
@@ -40,12 +39,26 @@ export default function Workspace() {
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const participants = useObservable<Participant[]>(() => liveQuery(() => db.participants.orderBy("createdAt").toArray()), [], [] as Participant[]);
-  const photos = useObservable<PhotoRecord[]>(
-    () => liveQuery(() => activeId ? db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt") : Promise.resolve([] as PhotoRecord[])),
-    [activeId],
-    [] as PhotoRecord[],
-  );
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [photos, setPhotos] = useState<PhotoRecord[]>([]);
+
+  useEffect(() => {
+    const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
+      next: setParticipants,
+      error: () => setNotice("Could not read participant records from local storage."),
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    setPhotos([]);
+    if (!activeId) return;
+    const subscription = liveQuery(() => db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt")).subscribe({
+      next: setPhotos,
+      error: () => setNotice("Could not read photographs from local storage."),
+    });
+    return () => subscription.unsubscribe();
+  }, [activeId]);
 
   useEffect(() => {
     let alive = true;
