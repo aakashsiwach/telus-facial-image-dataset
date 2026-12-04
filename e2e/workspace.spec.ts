@@ -205,6 +205,8 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(await makeTestImage(page, "older.png"));
   await expect(page.getByText("older.png")).toBeVisible();
+  await input.setInputFiles(await makeTestImage(page, "unknown-year.png", 1));
+  await expect(page.getByText("unknown-year.png")).toBeVisible();
   await page.getByLabel("Captured year for older.png").fill("1998");
   await page.getByRole("button", { name: "Save photo details" }).click();
   await expect(page.getByRole("button", { name: "Photo details saved" })).toBeDisabled();
@@ -214,10 +216,12 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   await page.reload();
   await expect(page.getByText("older.png")).toBeVisible();
   await expect(page.getByLabel("Captured year for older.png")).toHaveValue("1998");
+  await expect(page.getByText("unknown-year.png")).toBeVisible();
   await page.getByRole("button", { name: "Historical", exact: true }).click();
   await expect(page.getByText("Historical photo timeline")).toBeVisible();
   await expect(page.getByLabel("Sort historical photographs")).toHaveValue("year-newest");
   await expect(page.getByText("1998 · 1")).toBeVisible();
+  await expect(page.getByText("Year unknown · 1")).toBeVisible();
   await page.getByLabel("Sort historical photographs").selectOption("year-oldest");
   await expect(page.getByText("older.png")).toBeVisible();
 });
@@ -225,13 +229,23 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
 test("reports browser storage and deletes all local application records", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles(await makeTestImage(page, "delete-me.png"));
+  await expect(page.getByText("delete-me.png")).toBeVisible();
   await expect(page.getByText(/Estimated site storage:|Browser storage estimates are unavailable/)).toBeVisible();
+
   await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
   await expect(page.getByRole("alertdialog", { name: "Delete all local data?" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  page.once("dialog", dialog => dialog.accept());
+
   await page.getByRole("button", { name: "Delete all local FaceSet data" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Delete all local data?" })).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete permanently" }).click();
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await expect(page.getByRole("combobox", { name: "Select participant" }).locator("option")).toHaveCount(1);
+  await expect(page.getByText("delete-me.png")).toHaveCount(0);
   await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
