@@ -205,6 +205,7 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(await makeTestImage(page, "older.png"));
   await expect(page.getByText("older.png")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("1 image added locally");
   await input.setInputFiles(await makeTestImage(page, "unknown-year.png", 1));
   await expect(page.getByText("unknown-year.png")).toBeVisible();
   await page.getByLabel("Captured year for older.png").fill("1998");
