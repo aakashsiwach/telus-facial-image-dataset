@@ -34,6 +34,10 @@ test("supports creating and switching local participant workspaces", async ({ pa
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Research Participant B" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+
+  // The selected participant should remain active after a full browser reload.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Research Participant B" })).toBeVisible();
 });
 
 test("collects, persists, deduplicates, reviews, exports and removes a photograph", async ({ page }) => {
