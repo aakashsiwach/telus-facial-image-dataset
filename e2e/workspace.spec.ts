@@ -58,13 +58,19 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await expect(page.getByText("neutral-photo.png")).toBeVisible();
   await expect(page.getByRole("status")).toContainText("1 image added locally");
 
+  await page.getByLabel("Captured year for neutral-photo.png").fill("2020");
+  await page.getByLabel("Notes for neutral-photo.png").fill("Synthetic fixture for browser workflow testing.");
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
+  await page.getByLabel(/I have manually inspected my selected images/).check();
 
-  // The browser-local record and review state must survive a full page reload.
+  // The browser-local record, metadata, review and final QC confirmation survive reload.
   await page.reload();
   await expect(page.getByText("neutral-photo.png")).toBeVisible();
   await expect(page.getByRole("button", { name: "Personally reviewed" })).toBeVisible();
+  await expect(page.getByLabel("Captured year for neutral-photo.png")).toHaveValue("2020");
+  await expect(page.getByLabel("Notes for neutral-photo.png")).toHaveValue("Synthetic fixture for browser workflow testing.");
+  await expect(page.getByLabel(/I have manually inspected my selected images/)).toBeChecked();
 
   // The same content cannot be added twice, even when selected under another category.
   await page.getByRole("button", { name: /Head-pose photos/ }).click();
