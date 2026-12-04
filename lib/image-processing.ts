@@ -1,4 +1,5 @@
 import { validateDimensions, validateImageFile } from "@/lib/validation";
+import { analyzeImagePixels } from "@/lib/image-quality";
 
 export interface ProcessedImage {
   blob: Blob;
@@ -7,6 +8,9 @@ export interface ProcessedImage {
   height: number;
   sha256: string;
   size: number;
+  brightnessMean: number;
+  sharpnessVariance: number;
+  qualityWarnings: string[];
 }
 
 export async function processImage(file: File): Promise<ProcessedImage> {
@@ -21,6 +25,21 @@ export async function processImage(file: File): Promise<ProcessedImage> {
     const dimensionError = validateDimensions(bitmap.width, bitmap.height);
     if (dimensionError) throw new Error(dimensionError);
 
+    const sampleCanvas = document.createElement("canvas");
+    sampleCanvas.width = 96;
+    sampleCanvas.height = 96;
+    const sampleContext = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    const quality = sampleContext
+      ? (() => {
+          sampleContext.drawImage(bitmap, 0, 0, 96, 96);
+          return analyzeImagePixels(sampleContext.getImageData(0, 0, 96, 96).data, 96, 96);
+        })()
+      : {
+          brightnessMean: 0,
+          sharpnessVariance: 0,
+          warnings: ["Basic quality checks are unavailable; inspect this image manually."],
+        };
+
     const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -31,6 +50,9 @@ export async function processImage(file: File): Promise<ProcessedImage> {
       height: bitmap.height,
       sha256,
       size: file.size,
+      brightnessMean: quality.brightnessMean,
+      sharpnessVariance: quality.sharpnessVariance,
+      qualityWarnings: quality.warnings,
     };
   } finally {
     bitmap.close();

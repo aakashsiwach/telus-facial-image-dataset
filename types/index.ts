@@ -24,6 +24,10 @@ export interface PhotoRecord {
   createdAt: number;
   capturedYear?: number;
   notes?: string;
+  /** Advisory client-side heuristics; absent on images saved by older app versions. */
+  brightnessMean?: number;
+  sharpnessVariance?: number;
+  qualityWarnings?: string[];
 }
 
 export interface FileCheck {
