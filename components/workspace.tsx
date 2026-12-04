@@ -264,8 +264,10 @@ export default function Workspace() {
     if (!activeParticipant) return;
     setBusy(true);
     try {
+      const latestParticipant = await db.participants.get(activeId);
+      if (!latestParticipant) throw new Error("Participant workspace not found.");
       const latestPhotos = await db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt");
-      const blob = await exportParticipantArchive(activeParticipant, latestPhotos);
+      const blob = await exportParticipantArchive(latestParticipant, latestPhotos);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -323,7 +325,7 @@ export default function Workspace() {
         <section className="min-w-0 space-y-5">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div><div className="eyebrow mb-2">Participant workspace</div><h1 className="text-2xl font-bold tracking-tight sm:text-[30px]">{activeParticipant?.name ?? "Loading workspace"}</h1><p className="mt-1 text-sm text-muted">Organize your images before using the official project submission process.</p></div>
-            <button className="btn btn-secondary self-start sm:self-auto" onClick={exportArchive} disabled={!photos.length || busy}><Archive size={15}/> Export ZIP</button>
+            <button className="btn btn-secondary self-start sm:self-auto" onClick={exportArchive} disabled={!photos.length || busy || qcSaving}><Archive size={15}/> Export ZIP</button>
           </div>
 
           <div className="rounded-2xl border border-line bg-white p-4">
