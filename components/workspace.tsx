@@ -41,6 +41,7 @@ export default function Workspace() {
   const [consentLoadedFor, setConsentLoadedFor] = useState("");
   const [finalQcConfirmed, setFinalQcConfirmed] = useState(false);
   const [qcLoadedFor, setQcLoadedFor] = useState("");
+  const [qcSaving, setQcSaving] = useState(false);
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
@@ -139,6 +140,7 @@ export default function Workspace() {
     if (!activeId || qcLoadedFor !== activeId) return;
     const previousValue = finalQcConfirmed;
     setFinalQcConfirmed(checked);
+    setQcSaving(true);
     try {
       const participant = await db.participants.get(activeId);
       if (!participant) throw new Error("Participant workspace not found.");
@@ -148,6 +150,8 @@ export default function Workspace() {
     } catch {
       setFinalQcConfirmed(previousValue);
       setNotice("Could not save the final QC confirmation. Please try again.");
+    } finally {
+      setQcSaving(false);
     }
   }
 
@@ -370,10 +374,10 @@ export default function Workspace() {
               <li className="flex items-center justify-between gap-3"><span>Images with advisory warnings to inspect</span><strong>{counts.qualityWarnings}</strong></li>
             </ul>
             <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f5f7f5] p-3 text-xs leading-5 text-[#526159]">
-              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy || counts.all === 0 || counts.reviewed !== counts.all} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={finalQcConfirmed} disabled={!activeId || qcLoadedFor !== activeId || busy || qcSaving || counts.all === 0 || counts.reviewed !== counts.all} onChange={(event) => updateFinalQcConfirmation(event.target.checked)}/>
               <span>I have manually inspected my selected images, reviewed any advisory warnings, checked the assigned pose directions, and compared the collection with the official task instructions.</span>
             </label>
-            <p className="mt-2 text-[10px] leading-4 text-muted">This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted.</p>
+            <p className="mt-2 text-[10px] leading-4 text-muted">{qcSaving ? "Saving final QC confirmation…" : "This confirmation is saved locally for the selected participant. It does not mean the images have been accepted or submitted."}</p>
           </section>
 
           <div className="flex items-start gap-2 px-1 text-[11px] leading-5 text-muted"><FileImage size={14} className="mt-0.5 shrink-0"/> This tool organizes local files only. It does not perform facial recognition, verify identity, submit images to TELUS, or determine official QC acceptance.</div>
