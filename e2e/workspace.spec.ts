@@ -86,3 +86,35 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
   await expect(page.getByText("No photographs in this view")).toBeVisible();
 });
+
+test("keeps photographs isolated between participant workspaces", async ({ page }) => {
+  await page.goto("/");
+  const image = await makeTestImage(page);
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await page.locator('input[type="file"]').setInputFiles(image);
+  await expect(page.getByText("neutral-photo.png")).toBeVisible();
+
+  const firstParticipantId = await page.getByRole("combobox", { name: "Select participant" }).inputValue();
+  await page.getByRole("button", { name: "Add participant" }).click();
+  await page.getByRole("textbox", { name: "Participant name" }).fill("Isolated Participant");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Isolated Participant" })).toBeVisible();
+  await expect(page.getByText("No photographs in this view")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Select participant" }).selectOption(firstParticipantId);
+  await expect(page.getByText("neutral-photo.png")).toBeVisible();
+});
+
+test("rejects unsupported file types before storing them", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Select participant" })).toHaveValue(/.+/);
+  await page.getByRole("checkbox", { name: /Permission and consent confirmation/ }).check();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "not-an-image.gif",
+    mimeType: "image/gif",
+    buffer: Buffer.from("not a real image"),
+  });
+  await expect(page.getByRole("status")).toContainText("Use a JPG, PNG or WebP image");
+  await expect(page.getByText("No photographs in this view")).toBeVisible();
+});
