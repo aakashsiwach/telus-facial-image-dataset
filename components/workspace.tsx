@@ -41,8 +41,8 @@ export default function Workspace() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const participants = useObservable(() => liveQuery(() => db.participants.orderBy("createdAt").toArray()), [], []);
-  const photos = useObservable(
-    () => liveQuery(() => activeId ? db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt") : Promise.resolve([])),
+  const photos = useObservable<PhotoRecord[]>(
+    () => liveQuery(() => activeId ? db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt") : Promise.resolve([] as PhotoRecord[])),
     [activeId],
     [],
   );
