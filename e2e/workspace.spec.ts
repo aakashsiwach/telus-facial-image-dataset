@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 
-async function makeTestImage(page: import("@playwright/test").Page) {
+async function makeTestImage(page: import("@playwright/test").Page, name = "neutral-photo.png", variant = 0) {
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 400;
@@ -10,13 +10,13 @@ async function makeTestImage(page: import("@playwright/test").Page) {
     const context = canvas.getContext("2d")!;
     for (let y = 0; y < 400; y += 20) {
       for (let x = 0; x < 400; x += 20) {
-        context.fillStyle = (x / 20 + y / 20) % 2 ? "#202020" : "#eeeeee";
+        context.fillStyle = (x / 20 + y / 20) % 2 ? (variant ? "#303030" : "#202020") : (variant ? "#dddddd" : "#eeeeee");
         context.fillRect(x, y, 20, 20);
       }
     }
     return canvas.toDataURL("image/png").split(",")[1];
   });
-  return { name: "neutral-photo.png", mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
+  return { name, mimeType: "image/png", buffer: Buffer.from(base64, "base64") };
 }
 
 test("loads a local participant workspace and explains privacy", async ({ page }) => {
@@ -98,6 +98,11 @@ test("collects, persists, deduplicates, reviews, exports and removes a photograp
   });
   expect(manifest.participant.finalQcConfirmedAt).toEqual(expect.any(Number));
   expect(archive.file(`images/${manifest.images[0].id}-neutral-photo.png`)).not.toBeNull();
+
+  // Changing the collection invalidates the previous final QC confirmation.
+  await fileInput.setInputFiles(await makeTestImage(page, "second-photo.png", 1));
+  await expect(page.getByText("second-photo.png")).toBeVisible();
+  await expect(page.getByLabel(/I have manually inspected my selected images/)).not.toBeChecked();
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove neutral-photo.png" }).click();
