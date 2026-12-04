@@ -204,11 +204,12 @@ export default function Workspace() {
     setBusy(true);
     setNotice("");
     let added = 0;
+    let replacing = Boolean(replacePhotoId);
     const errors: string[] = [];
     try {
       const existingCount = await db.photos.where("participantId").equals(activeId).count();
       for (const file of Array.from(fileList)) {
-        if (!replacePhotoId && existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
+        if (!replacing && existingCount + added >= maximumImages) { errors.push(`The collection limit is ${maximumImages} images per participant.`); break; }
         try {
           const processed = await processImage(file);
           const duplicate = await db.photos.where("sha256").equals(processed.sha256).filter((photo) => photo.participantId === activeId && photo.id !== replacePhotoId).first();
@@ -221,17 +222,30 @@ export default function Workspace() {
             brightnessMean: processed.brightnessMean, sharpnessVariance: processed.sharpnessVariance,
             qualityWarnings: processed.qualityWarnings,
           };
-          await db.photos.add(record);
-          added += 1;
+          if (replacePhotoId) {
+            await db.photos.put(record);
+            setReplacePhotoId(null);
+            replacing = false;
+          } else {
+            await db.photos.add(record);
+            added += 1;
+          }
         } catch (error) {
           errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
+          if (replacePhotoId) { setReplacePhotoId(null); replacing = false; }
         }
       }
-      if (added > 0) await clearFinalQcConfirmation(activeId);
-      const summary = added ? (replacePhotoId ? "Photograph replaced locally." : `${added} image${added === 1 ? "" : "s"} added locally.`) : "No images were added.";
+      if (added > 0 || !replacePhotoId) await clearFinalQcConfirmation(activeId);
+      const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : (replacing ? "No replacement was made." : "No images were added.");
       setNotice([summary, ...errors.slice(0, 3)].join(" "));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown storage error";
+      setNotice(/quota|space|storage/i.test(message)
+        ? "Browser storage is full or unavailable. Remove unused local photographs or export a backup, then try again."
+        : `Could not save photographs locally: ${message}`);
     } finally {
       setBusy(false);
+      setReplacePhotoId(null);
       if (inputRef.current) inputRef.current.value = "";
     }
   }
