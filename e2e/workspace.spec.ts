@@ -154,6 +154,7 @@ test("sorts historical photos by capture year and keeps unknown years visible", 
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(await makeTestImage(page, "older.png"));
   await expect(page.getByText("older.png")).toBeVisible();
+  await page.getByRole("button", { name: /Historical photos/ }).click();
   await page.getByLabel("Captured year for older.png").fill("1998");
   await page.getByRole("button", { name: "Save photo details" }).click();
   await page.getByRole("button", { name: /Historical photos/ }).click();
