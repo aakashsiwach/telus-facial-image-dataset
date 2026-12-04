@@ -37,10 +37,9 @@ export default function Workspace() {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
-  const inputRef = useRef<HTMLInputElement>(null);
-
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
