@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { useObservable } from "dexie-react-hooks";
 import {
-  Archive, Camera, Check, CheckCircle2, ChevronDown, CircleHelp, FileImage, FolderOpen,
+  Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen,
   Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
 } from "lucide-react";
 import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
@@ -44,7 +44,7 @@ export default function Workspace() {
   const photos = useObservable<PhotoRecord[]>(
     () => liveQuery(() => activeId ? db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt") : Promise.resolve([] as PhotoRecord[])),
     [activeId],
-    [],
+    [] as PhotoRecord[],
   );
 
   useEffect(() => {
