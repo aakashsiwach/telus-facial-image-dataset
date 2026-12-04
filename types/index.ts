@@ -5,6 +5,7 @@ export interface Participant {
   id: string;
   name: string;
   createdAt: number;
+  consentConfirmedAt?: number;
 }
 
 export interface PhotoRecord {
