@@ -1,0 +1,281 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { liveQuery } from "dexie";
+import {
+  Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen,
+  Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
+} from "lucide-react";
+import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
+import { processImage } from "@/lib/image-processing";
+import { exportParticipantArchive } from "@/lib/export";
+import { participantNameSchema } from "@/lib/validation";
+import type { ImageCategory, Participant, PhotoRecord, PoseDirection } from "@/types";
+
+const categoryMeta: Record<ImageCategory, { label: string; short: string; hint: string }> = {
+  neutral: { label: "Neutral selfies", short: "Neutral", hint: "Recent, clear, front-facing photographs with a natural neutral expression." },
+  pose: { label: "Head-pose photos", short: "Head pose", hint: "Photographs captured in the directions specified by the official task instructions." },
+  historical: { label: "Historical photos", short: "Historical", hint: "Older photographs from your own gallery that represent earlier appearance over time." },
+};
+const poseOptions: { value: PoseDirection; label: string }[] = [
+  { value: "front", label: "Front" }, { value: "left", label: "Turn left" }, { value: "right", label: "Turn right" },
+  { value: "up", label: "Look up" }, { value: "down", label: "Look down" }, { value: "other", label: "Other / assigned" },
+];
+
+function formatBytes(bytes: number) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export default function Workspace() {
+  const [activeId, setActiveId] = useState<string>("");
+  const [category, setCategory] = useState<ImageCategory>("neutral");
+  const [pose, setPose] = useState<PoseDirection>("front");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [newName, setNewName] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const [filter, setFilter] = useState<"all" | ImageCategory>("all");
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [photos, setPhotos] = useState<PhotoRecord[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
+      next: setParticipants,
+      error: () => setNotice("Could not read participant records from local storage."),
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    setPhotos([]);
+    if (!activeId) return;
+    const subscription = liveQuery(() => db.photos.where("participantId").equals(activeId).reverse().sortBy("createdAt")).subscribe({
+      next: setPhotos,
+      error: () => setNotice("Could not read photographs from local storage."),
+    });
+    return () => subscription.unsubscribe();
+  }, [activeId]);
+
+  useEffect(() => {
+    let alive = true;
+    ensureDefaultParticipant().then((participant) => {
+      if (alive) setActiveId((current) => current || participant.id);
+    }).catch(() => setNotice("Could not open local storage. Check browser storage permissions."));
+    if (typeof navigator !== "undefined" && navigator.storage?.persist) navigator.storage.persist().catch(() => false);
+    return () => { alive = false; };
+  }, []);
+
+  const counts = useMemo(() => ({
+    all: photos.length,
+    reviewed: photos.filter((photo) => photo.reviewed).length,
+    neutral: photos.filter((photo) => photo.category === "neutral").length,
+    pose: photos.filter((photo) => photo.category === "pose").length,
+    historical: photos.filter((photo) => photo.category === "historical").length,
+  }), [photos]);
+  const visiblePhotos = useMemo(() => filter === "all" ? photos : photos.filter((photo) => photo.category === filter), [photos, filter]);
+  const readiness = counts.reviewed >= 20;
+
+  useEffect(() => {
+    if (!activeId) { setConsentConfirmed(false); return; }
+    db.participants.get(activeId).then((person) => setConsentConfirmed(Boolean(person?.consentConfirmedAt)));
+  }, [activeId]);
+
+  async function updateConsent(checked: boolean) {
+    if (!activeId) return;
+    const participant = await db.participants.get(activeId);
+    if (!participant) return;
+    if (checked) participant.consentConfirmedAt = Date.now();
+    else delete participant.consentConfirmedAt;
+    await db.participants.put(participant);
+    setConsentConfirmed(checked);
+  }
+
+  async function createParticipant() {
+    const parsed = participantNameSchema.safeParse(newName);
+    if (!parsed.success) { setNotice(parsed.error.issues[0]?.message ?? "Enter a valid name."); return; }
+    const participant: Participant = { id: crypto.randomUUID(), name: parsed.data, createdAt: Date.now() };
+    await db.participants.add(participant);
+    setActiveId(participant.id);
+    setNewName("");
+    setShowNew(false);
+    setNotice("Local participant workspace created.");
+  }
+
+  async function removeParticipant() {
+    if (!activeId || participants.length <= 1) return;
+    const current = participants.find((person) => person.id === activeId);
+    if (!window.confirm(`Delete ${current?.name ?? "this participant"} and all their locally stored images? This cannot be undone.`)) return;
+    await deleteParticipantData(activeId);
+    const next = participants.find((person) => person.id !== activeId);
+    setActiveId(next?.id ?? "");
+    setNotice("Participant and associated local images deleted.");
+  }
+
+  async function handleFiles(fileList: FileList | null) {
+    if (!fileList || !activeId) return;
+    if (!consentConfirmed) { setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first."); return; }
+    setBusy(true);
+    setNotice("");
+    let added = 0;
+    const errors: string[] = [];
+    try {
+      for (const file of Array.from(fileList)) {
+        if (photos.length + added >= 30) { errors.push("The collection limit is 30 images per participant."); break; }
+        try {
+          const processed = await processImage(file);
+          const duplicate = await db.photos.where("sha256").equals(processed.sha256).first();
+          if (duplicate) { errors.push(`${file.name}: duplicate image already exists.`); continue; }
+          const record: PhotoRecord = {
+            id: crypto.randomUUID(), participantId: activeId, category, ...(category === "pose" ? { pose } : {}),
+            originalName: file.name, mimeType: processed.mimeType, size: processed.size,
+            width: processed.width, height: processed.height, sha256: processed.sha256,
+            blob: processed.blob, reviewed: false, createdAt: Date.now(),
+          };
+          await db.photos.add(record);
+          added += 1;
+        } catch (error) {
+          errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
+        }
+      }
+      const summary = added ? `${added} image${added === 1 ? "" : "s"} added locally.` : "No images were added.";
+      setNotice([summary, ...errors.slice(0, 3)].join(" "));
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  async function toggleReviewed(photo: PhotoRecord) {
+    await db.photos.update(photo.id, { reviewed: !photo.reviewed });
+  }
+  async function removePhoto(photo: PhotoRecord) {
+    if (!window.confirm(`Remove ${photo.originalName} from this local workspace?`)) return;
+    await db.photos.delete(photo.id);
+  }
+  async function exportArchive() {
+    if (!activeParticipant) return;
+    setBusy(true);
+    try {
+      const blob = await exportParticipantArchive(activeParticipant, photos);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `faceset-${activeParticipant.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.zip`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("Archive prepared on this device. No images were uploaded.");
+    } catch {
+      setNotice("Could not prepare the archive. Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  const activeParticipant = participants.find((person) => person.id === activeId);
+  return (
+    <main className="min-h-screen">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white"><Images size={20}/></div>
+            <div><div className="text-[15px] font-bold tracking-tight">FaceSet</div><div className="text-[10px] font-semibold uppercase tracking-[.15em] text-muted">Private image workspace</div></div>
+          </div>
+          <div className="flex items-center gap-2 rounded-full border border-brand/15 bg-brand/5 px-3 py-2 text-[11px] font-semibold text-brand"><LockKeyhole size={13}/> Stored on this device</div>
+        </div>
+      </header>
+
+      <div className="mx-auto grid max-w-7xl gap-6 px-5 py-7 lg:grid-cols-[230px_minmax(0,1fr)] lg:px-8">
+        <aside className="space-y-4">
+          <section className="panel p-4">
+            <div className="mb-3 flex items-center justify-between"><div className="eyebrow">Local participants</div><Users size={15} className="text-muted"/></div>
+            <select aria-label="Select participant" className="field" value={activeId} onChange={(event) => setActiveId(event.target.value)}>
+              {participants.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select>
+            <button className="btn btn-secondary mt-3 w-full" onClick={() => setShowNew(!showNew)}><Plus size={14}/> Add participant</button>
+            {showNew && <div className="mt-3 space-y-2"><input className="field" aria-label="Participant name" placeholder="Participant name" value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => event.key === "Enter" && createParticipant()}/><div className="flex gap-2"><button className="btn btn-primary flex-1" onClick={createParticipant}>Create</button><button className="btn btn-secondary" onClick={() => setShowNew(false)}>Cancel</button></div></div>}
+            {participants.length > 1 && <button className="mt-3 flex items-center gap-2 text-xs text-red-700" onClick={removeParticipant}><Trash2 size={13}/> Delete selected participant</button>}
+          </section>
+
+          <section className="panel p-4">
+            <div className="eyebrow mb-3">Collection progress</div>
+            <div className="mb-2 flex items-end justify-between"><span className="text-3xl font-bold tracking-tight">{counts.reviewed}<span className="text-base font-medium text-muted"> / 20</span></span><span className="text-[10px] font-semibold text-muted">SELF-REVIEWED</span></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#edf1ee]"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, counts.reviewed / 20 * 100)}%` }}/></div>
+            <p className="mt-2 text-[11px] leading-5 text-muted">20 reviewed images is the task minimum. 30 is the recommended collection size.</p>
+            <div className="mt-4 space-y-3">
+              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <div key={key} className="flex items-center justify-between text-xs"><span className="text-[#4d5d55]">{categoryMeta[key].label}</span><span className="font-semibold tabular-nums">{counts[key]}</span></div>)}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-[#dce9e1] bg-[#edf5f0] p-4">
+            <div className="mb-2 flex items-center gap-2 text-xs font-bold text-brand"><ShieldCheck size={15}/> Privacy by design</div>
+            <p className="text-[11px] leading-5 text-[#536b60]">Images stay in this browser&apos;s local database. This app has no image upload server or participant cloud sync.</p>
+            <button className="mt-3 text-[11px] font-bold text-brand underline underline-offset-2" onClick={() => setShowPrivacy(true)}>Read privacy notes</button>
+          </section>
+        </aside>
+
+        <section className="min-w-0 space-y-5">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div><div className="eyebrow mb-2">Participant workspace</div><h1 className="text-2xl font-bold tracking-tight sm:text-[30px]">{activeParticipant?.name ?? "Loading workspace"}</h1><p className="mt-1 text-sm text-muted">Organize your images before using the official project submission process.</p></div>
+            <button className="btn btn-secondary self-start sm:self-auto" onClick={exportArchive} disabled={!photos.length || busy}><Archive size={15}/> Export ZIP</button>
+          </div>
+
+          <div className={`rounded-2xl border p-4 ${readiness ? "border-[#c8e3d3] bg-[#eff8f2]" : "border-[#eadfca] bg-[#fffaf0]"}`}>
+            <div className="flex items-start gap-3">
+              {readiness ? <CheckCircle2 className="mt-0.5 text-brand" size={19}/> : <CircleHelp className="mt-0.5 text-[#9b7533]" size={19}/>}
+              <div className="flex-1"><div className="text-sm font-bold">{readiness ? "Minimum self-review target reached" : "Collection in progress"}</div><p className="mt-1 text-xs leading-5 text-muted">{readiness ? "You have marked at least 20 images as personally reviewed. This is not a guarantee of acceptance by TELUS." : `Review ${20 - counts.reviewed} more image${20 - counts.reviewed === 1 ? "" : "s"} to reach the minimum preparation target. Only the project provider can determine final acceptance.`}</p></div>
+              <span className="whitespace-nowrap text-xs font-bold tabular-nums">{counts.all} / 30</span>
+            </div>
+          </div>
+
+          <section className="panel p-5 sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-3"><div><div className="eyebrow mb-1">01 / Add photographs</div><h2 className="text-lg font-bold">Choose image category</h2></div><Camera size={19} className="text-brand"/></div>
+            <div className="grid gap-3 md:grid-cols-3">
+              {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button key={key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
+            </div>
+            {category === "pose" && <div className="mt-4 max-w-xs"><label className="mb-1.5 block text-xs font-semibold">Pose direction</label><select className="field" value={pose} onChange={(event) => setPose(event.target.value as PoseDirection)}>{poseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><p className="mt-1 text-[10px] text-muted">Use the pose directions actually assigned in your official task.</p></div>}
+            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4eae6] bg-[#f8faf8] p-3">
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={consentConfirmed} onChange={(event) => updateConsent(event.target.checked)} />
+              <span className="text-xs leading-5 text-[#526159]"><strong className="text-ink">Permission and consent confirmation.</strong> I confirm I have the right and permission to use these photographs, and I have reviewed the official project consent and privacy terms, including permitted use, retention, sharing and deletion.</span>
+            </label>
+            <div className="mt-4">
+              <button className="dropzone flex w-full flex-col items-center px-4 py-8 text-center" onClick={() => inputRef.current?.click()} disabled={busy || !consentConfirmed}>
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand/10 text-brand"><UploadCloud size={21}/></div>
+                <span className="text-sm font-bold">{busy ? "Processing images…" : "Select photographs from this device"}</span>
+                <span className="mt-1 text-xs text-muted">JPG, PNG or WebP · up to 15 MB per image · minimum 320 × 320 px</span>
+                <span className="mt-3 btn btn-primary">{busy ? "Please wait" : consentConfirmed ? "Browse images" : "Confirm permission to continue"}</span>
+              </button>
+              <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={!consentConfirmed || busy} onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
+            </div>
+            {notice && <div role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-[#f2f5f2] px-3 py-2 text-xs leading-5 text-[#45574d]"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X size={14}/></button></div>}
+          </section>
+
+          <section className="panel p-5 sm:p-6">
+            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
+            {!visiblePhotos.length ? <div className="rounded-xl border border-dashed border-line py-12 text-center"><FolderOpen className="mx-auto mb-3 text-[#91a198]" size={25}/><p className="text-sm font-semibold">No photographs in this view</p><p className="mt-1 text-xs text-muted">Choose a category above and add images from your device.</p></div> :
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {visiblePhotos.map((photo) => <PhotoTile key={photo.id} photo={photo} onReview={() => toggleReviewed(photo)} onRemove={() => removePhoto(photo)}/>)}
+              </div>}
+          </section>
+
+          <div className="flex items-start gap-2 px-1 text-[11px] leading-5 text-muted"><FileImage size={14} className="mt-0.5 shrink-0"/> This tool organizes local files only. It does not perform facial recognition, verify identity, submit images to TELUS, or determine official QC acceptance.</div>
+        </section>
+      </div>
+
+      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
+    </main>
+  );
+}
+
+function PhotoTile({ photo, onReview, onRemove }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(photo.blob);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo.blob]);
+  return <article className="overflow-hidden rounded-xl border border-line bg-white">
+    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><button aria-label={`Remove ${photo.originalName}`} className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div>
+    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}<button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
+  </article>;
+}
