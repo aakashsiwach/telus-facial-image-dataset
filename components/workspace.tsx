@@ -36,6 +36,7 @@ export default function Workspace() {
   const [newName, setNewName] = useState("");
   const [showNew, setShowNew] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [filter, setFilter] = useState<"all" | ImageCategory>("all");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +66,21 @@ export default function Workspace() {
   const visiblePhotos = useMemo(() => filter === "all" ? photos : photos.filter((photo) => photo.category === filter), [photos, filter]);
   const readiness = counts.reviewed >= 20;
 
+  useEffect(() => {
+    if (!activeId) { setConsentConfirmed(false); return; }
+    db.participants.get(activeId).then((person) => setConsentConfirmed(Boolean(person?.consentConfirmedAt)));
+  }, [activeId]);
+
+  async function updateConsent(checked: boolean) {
+    if (!activeId) return;
+    const participant = await db.participants.get(activeId);
+    if (!participant) return;
+    if (checked) participant.consentConfirmedAt = Date.now();
+    else delete participant.consentConfirmedAt;
+    await db.participants.put(participant);
+    setConsentConfirmed(checked);
+  }
+
   async function createParticipant() {
     const parsed = participantNameSchema.safeParse(newName);
     if (!parsed.success) { setNotice(parsed.error.issues[0]?.message ?? "Enter a valid name."); return; }
@@ -88,6 +104,7 @@ export default function Workspace() {
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || !activeId) return;
+    if (!consentConfirmed) { setNotice("Confirm that you have permission to use these photographs and have reviewed the applicable consent terms first."); return; }
     setBusy(true);
     setNotice("");
     let added = 0;
@@ -205,14 +222,18 @@ export default function Workspace() {
               {(["neutral", "pose", "historical"] as ImageCategory[]).map((key) => <button key={key} onClick={() => setCategory(key)} className={`rounded-xl border p-3 text-left transition ${category === key ? "border-brand bg-brand/5 ring-2 ring-brand/10" : "border-line bg-white hover:border-[#b9cec1]"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold">{categoryMeta[key].label}</span>{category === key && <Check size={14} className="text-brand"/>}</div><p className="min-h-[48px] text-[11px] leading-5 text-muted">{categoryMeta[key].hint}</p><div className="mt-2 text-[11px] font-bold text-brand">{counts[key]} added</div></button>)}
             </div>
             {category === "pose" && <div className="mt-4 max-w-xs"><label className="mb-1.5 block text-xs font-semibold">Pose direction</label><select className="field" value={pose} onChange={(event) => setPose(event.target.value as PoseDirection)}>{poseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><p className="mt-1 text-[10px] text-muted">Use the pose directions actually assigned in your official task.</p></div>}
+            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4eae6] bg-[#f8faf8] p-3">
+              <input type="checkbox" className="mt-1 accent-[#236b56]" checked={consentConfirmed} onChange={(event) => updateConsent(event.target.checked)} />
+              <span className="text-xs leading-5 text-[#526159]"><strong className="text-ink">Permission and consent confirmation.</strong> I confirm I have the right and permission to use these photographs, and I have reviewed the official project consent and privacy terms, including permitted use, retention, sharing and deletion.</span>
+            </label>
             <div className="mt-4">
-              <button className="dropzone flex w-full flex-col items-center px-4 py-8 text-center" onClick={() => inputRef.current?.click()} disabled={busy}>
+              <button className="dropzone flex w-full flex-col items-center px-4 py-8 text-center" onClick={() => inputRef.current?.click()} disabled={busy || !consentConfirmed}>
                 <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand/10 text-brand"><UploadCloud size={21}/></div>
                 <span className="text-sm font-bold">{busy ? "Processing images…" : "Select photographs from this device"}</span>
                 <span className="mt-1 text-xs text-muted">JPG, PNG or WebP · up to 15 MB per image · minimum 320 × 320 px</span>
-                <span className="mt-3 btn btn-primary">{busy ? "Please wait" : "Browse images"}</span>
+                <span className="mt-3 btn btn-primary">{busy ? "Please wait" : consentConfirmed ? "Browse images" : "Confirm permission to continue"}</span>
               </button>
-              <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
+              <input ref={inputRef} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={!consentConfirmed || busy} onChange={(event) => handleFiles(event.target.files)} aria-label="Choose photographs"/>
             </div>
             {notice && <div role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-[#f2f5f2] px-3 py-2 text-xs leading-5 text-[#45574d]"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X size={14}/></button></div>}
           </section>
