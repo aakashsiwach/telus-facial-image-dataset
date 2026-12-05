@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
+import Image from "next/image";
 import {
   Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen, AlertTriangle,
   Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
@@ -50,7 +51,50 @@ export default function Workspace() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [photos, setPhotos] = useState<PhotoRecord[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const privacyDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   const uploadLockRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = showPrivacy ? privacyDialogRef.current : showDeleteAll ? deleteDialogRef.current : null;
+    if (!dialog) return;
+    const activeDialog: HTMLDivElement = dialog;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const getFocusable = () => Array.from(activeDialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ));
+    const focusable = getFocusable();
+    (focusable[0] ?? activeDialog).focus();
+    function handleDialogKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (showPrivacy) setShowPrivacy(false);
+        else setShowDeleteAll(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = getFocusable();
+      if (!items.length) {
+        event.preventDefault();
+        activeDialog.focus();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && (document.activeElement === first || !activeDialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !activeDialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleDialogKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleDialogKeyDown);
+      previousFocus?.focus();
+    };
+  }, [showPrivacy, showDeleteAll]);
 
   useEffect(() => {
     const subscription = liveQuery(() => db.participants.orderBy("createdAt").toArray()).subscribe({
@@ -265,7 +309,7 @@ export default function Workspace() {
             width: processed.width,
             height: processed.height,
             sha256: processed.sha256,
-            blob: processed.blob,
+            imageData: await processed.blob.arrayBuffer(),
             reviewed: false,
             createdAt: Date.now(),
             brightnessMean: processed.brightnessMean,
@@ -280,7 +324,10 @@ export default function Workspace() {
           await db.photos.add(record);
           added += 1;
         } catch (error) {
-          errors.push(`${file.name}: ${error instanceof Error ? error.message : "Could not process file"}`);
+          const errorName = error instanceof Error ? error.name : "";
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          if (/quota/i.test(`${errorName} ${errorMessage}`)) throw error;
+          errors.push(`${file.name}: ${errorMessage || "Could not process file"}`);
         }
       }
 
@@ -354,7 +401,7 @@ export default function Workspace() {
     }
   }
 
-  async function exportArchive()
+  async function exportArchive() {
     if (!activeParticipant) return;
     setBusy(true);
     try {
@@ -466,7 +513,6 @@ export default function Workspace() {
           </section>
 
           <section className="panel p-5 sm:p-6">
-            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><div className="eyebrow mb-1">02 / Review collection</div><h2 className="text-lg font-bold">Your photographs <span className="text-sm font-medium text-muted">({counts.all})</span></h2></div><div className="flex flex-wrap gap-1.5">{(["all", "neutral", "pose", "historical"] as const).map((key) => <button type="button" aria-pressed={filter === key} key={key} className={`rounded-lg px-3 py-2 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${filter === key ? "bg-brand text-white" : "bg-[#f1f4f1] text-[#58675f]"}`} onClick={() => setFilter(key)}>{key === "all" ? "All" : categoryMeta[key].short}</button>)}</div></div>
             {filter === "historical" && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f7f9f7] p-3"><div><p className="text-xs font-semibold">Historical photo timeline</p><p className="text-[10px] text-muted">Add a capture year to group older photos chronologically. Unknown years are kept visible.</p></div><label className="text-xs font-semibold">Sort by <select aria-label="Sort historical photographs" className="field mt-1 min-w-40" value={historicalSort} onChange={(event) => setHistoricalSort(event.target.value as typeof historicalSort)}><option value="year-newest">Year — newest first</option><option value="year-oldest">Year — oldest first</option><option value="added-newest">Recently added</option></select></label></div>}
             {filter === "historical" && <div className="mb-3 flex flex-wrap gap-2 text-[10px]">{Array.from(new Set(visiblePhotos.map(photo => photo.capturedYear ?? "Year unknown"))).map(year => <span key={year} className="rounded-full border border-line px-2 py-1">{year} · {visiblePhotos.filter(photo => (photo.capturedYear ?? "Year unknown") === year).length}</span>)}</div>}
@@ -498,8 +544,8 @@ export default function Workspace() {
         </section>
       </div>
 
-      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description"><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
-      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
+      {showDeleteAll && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-all-title" aria-describedby="delete-all-description" ref={deleteDialogRef} tabIndex={-1}><div className="panel w-full max-w-md p-6"><h2 id="delete-all-title" className="text-lg font-bold">Delete all local data?</h2><p id="delete-all-description" className="mt-3 text-sm leading-6 text-muted">This permanently removes all participant workspaces and photographs from FaceSet in this browser profile. Export a ZIP backup first if you need to keep any images.</p><div className="mt-5 flex gap-2"><button type="button" className="btn btn-secondary flex-1" onClick={() => setShowDeleteAll(false)} disabled={busy}>Cancel</button><button type="button" className="btn flex-1 bg-red-700 text-white" onClick={deleteAllLocalData} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button></div></div></div>}
+      {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title" ref={privacyDialogRef} tabIndex={-1}><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
     </main>
   );
 }
@@ -509,6 +555,11 @@ function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: {
   const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
   const [notes, setNotes] = useState(photo.notes ?? "");
   const [metadataDirty, setMetadataDirty] = useState(false);
+  useEffect(() => {
+    setCapturedYear(photo.capturedYear?.toString() ?? "");
+    setNotes(photo.notes ?? "");
+    setMetadataDirty(false);
+  }, [photo.capturedYear, photo.notes]);
   const [savingMetadata, setSavingMetadata] = useState(false);
   async function saveMetadata() {
     setSavingMetadata(true);
@@ -520,12 +571,14 @@ function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: {
     }
   }
   useEffect(() => {
-    const url = URL.createObjectURL(photo.blob);
+    const imageBlob = photo.imageData ? new Blob([photo.imageData], { type: photo.mimeType }) : photo.blob;
+    if (!imageBlob) return;
+    const url = URL.createObjectURL(imageBlob);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [photo.blob]);
+  }, [photo.blob, photo.imageData, photo.mimeType]);
   return <article className="overflow-hidden rounded-xl border border-line bg-white">
-    <div className="relative aspect-square bg-[#f0f3f0]">{src && <img src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} className="h-full w-full object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><div className="absolute right-2 top-2 flex gap-1"><button aria-label={`Replace ${photo.originalName}`} title="Replace photograph" className="rounded-md bg-white/90 p-1.5 text-brand shadow-sm" onClick={onReplace}><Camera size={13}/></button><button type="button" aria-label={`Remove ${photo.originalName}`} className="rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div></div>
+    <div className="relative aspect-square bg-[#f0f3f0]">{src && <Image src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} fill unoptimized sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw" className="object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><div className="absolute right-2 top-2 flex gap-1"><button aria-label={`Replace ${photo.originalName}`} title="Replace photograph" className="rounded-md bg-white/90 p-1.5 text-brand shadow-sm" onClick={onReplace}><Camera size={13}/></button><button type="button" aria-label={`Remove ${photo.originalName}`} className="rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div></div>
     <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
       <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
         <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} value={capturedYear} onChange={(event) => { setCapturedYear(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>

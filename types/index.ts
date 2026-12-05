@@ -20,7 +20,10 @@ export interface PhotoRecord {
   width: number;
   height: number;
   sha256: string;
-  blob: Blob;
+  /** Binary payload stored as ArrayBuffer for Safari/WebKit IndexedDB compatibility. */
+  imageData?: ArrayBuffer;
+  /** Legacy Blob field retained for records created by earlier app versions. */
+  blob?: Blob;
   reviewed: boolean;
   createdAt: number;
   capturedYear?: number;

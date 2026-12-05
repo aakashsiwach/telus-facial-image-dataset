@@ -32,7 +32,8 @@ export async function exportParticipantArchive(participant: Participant, photos:
   };
 
   for (const photo of photos) {
-    folder?.file(`${photo.id}-${safeName(photo.originalName)}`, photo.blob);
+    const imageData = photo.imageData ?? photo.blob;
+    if (imageData) folder?.file(`${photo.id}-${safeName(photo.originalName)}`, imageData);
   }
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   zip.file("README.txt", "This archive was created locally by FaceSet. It contains personal facial photographs. Store and transfer it securely. It is not submitted to TELUS automatically.");
