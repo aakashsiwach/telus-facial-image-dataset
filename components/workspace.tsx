@@ -2,32 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
-import Image from "next/image";
 import {
   Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen, AlertTriangle,
   Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
 } from "lucide-react";
 import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
+import PhotoTile from "@/components/photo-tile";
+import { ACTIVE_PARTICIPANT_STORAGE_KEY, categoryMeta, formatBytes, poseOptions } from "@/lib/workspace-config";
 import { processImage } from "@/lib/image-processing";
 import { exportParticipantArchive } from "@/lib/export";
-import { expectedTaskDurationMinutes, maximumImages, minimumRequired, paymentCapAcceptedImages, participantNameSchema, projectRewardUsd, recommendedTotal } from "@/lib/validation";
+import { maximumImages, minimumRequired, participantNameSchema, recommendedTotal } from "@/lib/validation";
 import type { ImageCategory, Participant, PhotoRecord, PoseDirection } from "@/types";
-
-const categoryMeta: Record<ImageCategory, { label: string; short: string; hint: string }> = {
-  neutral: { label: "Neutral selfies", short: "Neutral", hint: "Recent, clear, front-facing photographs with a natural neutral expression." },
-  pose: { label: "Head-pose photos", short: "Head pose", hint: "Photographs captured in the directions specified by the official task instructions." },
-  historical: { label: "Historical photos", short: "Historical", hint: "Older photographs from your own gallery that represent earlier appearance over time." },
-};
-const ACTIVE_PARTICIPANT_STORAGE_KEY = "faceset-active-participant";
-
-const poseOptions: { value: PoseDirection; label: string }[] = [
-  { value: "front", label: "Front" }, { value: "left", label: "Turn left" }, { value: "right", label: "Turn right" },
-  { value: "up", label: "Look up" }, { value: "down", label: "Look down" }, { value: "other", label: "Other / assigned" },
-];
-
-function formatBytes(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 export default function Workspace() {
   const [activeId, setActiveId] = useState<string>("");
@@ -475,12 +460,6 @@ export default function Workspace() {
             <button className="btn btn-secondary self-start sm:self-auto" onClick={exportArchive} disabled={!photos.length || busy || qcSaving}><Archive size={15}/> Export ZIP</button>
           </div>
 
-          <div className="rounded-2xl border border-line bg-white p-4">
-            <div className="text-sm font-bold">Project reward information</div>
-            <p className="mt-1 text-xs leading-5 text-muted">{`The project description states a total reward of ${projectRewardUsd} USD for successful completion. Payment calculation is capped at ${paymentCapAcceptedImages} accepted images. This local organizer cannot determine provider QC acceptance or issue payment.`}</p>
-            <p className="mt-1 text-[11px] text-muted">{`Expected task duration: up to ${expectedTaskDurationMinutes} minutes · one-time submission.`}</p>
-          </div>
-
           <div className={`rounded-2xl border p-4 ${readiness ? "border-[#c8e3d3] bg-[#eff8f2]" : "border-[#eadfca] bg-[#fffaf0]"}`}>
             <div className="flex items-start gap-3">
               {readiness ? <CheckCircle2 className="mt-0.5 text-brand" size={19}/> : <CircleHelp className="mt-0.5 text-[#9b7533]" size={19}/>}
@@ -548,45 +527,4 @@ export default function Workspace() {
       {showPrivacy && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10221c]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="privacy-title" ref={privacyDialogRef} tabIndex={-1}><div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-6"><div className="flex items-center justify-between"><h2 id="privacy-title" className="text-lg font-bold">Privacy & local storage</h2><button aria-label="Close privacy notes" onClick={() => setShowPrivacy(false)}><X size={18}/></button></div><div className="mt-4 space-y-3 text-sm leading-6 text-[#526159]"><p>Photographs and participant records are stored in IndexedDB in this browser profile on this device. The application does not send images to an application server.</p><p>Multiple participant workspaces are separate records in the same browser database. They are not separate authenticated accounts and do not sync between devices or browsers.</p><p>Browser storage can be cleared by browser settings, private browsing cleanup, or device failure. Export securely if you need a backup. Anyone with access to this browser profile may be able to access these records.</p><p>ZIP export creates a copy of the images on your device. Protect that archive as sensitive personal data.</p><p>Before collecting or sharing facial photographs, confirm consent, permitted use, retention, sharing and deletion terms in the official project documentation.</p></div><button className="btn btn-primary mt-5 w-full" onClick={() => setShowPrivacy(false)}>I understand</button></div></div>}
     </main>
   );
-}
-
-function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onReplace: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
-  const [src, setSrc] = useState("");
-  const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
-  const [notes, setNotes] = useState(photo.notes ?? "");
-  const [metadataDirty, setMetadataDirty] = useState(false);
-  useEffect(() => {
-    setCapturedYear(photo.capturedYear?.toString() ?? "");
-    setNotes(photo.notes ?? "");
-    setMetadataDirty(false);
-  }, [photo.capturedYear, photo.notes]);
-  const [savingMetadata, setSavingMetadata] = useState(false);
-  async function saveMetadata() {
-    setSavingMetadata(true);
-    try {
-      const saved = await onMetadataChange({ capturedYear: capturedYear.trim() ? Number(capturedYear) : undefined, notes: notes.trim() || undefined });
-      if (saved) setMetadataDirty(false);
-    } finally {
-      setSavingMetadata(false);
-    }
-  }
-  useEffect(() => {
-    const imageBlob = photo.imageData ? new Blob([photo.imageData], { type: photo.mimeType }) : photo.blob;
-    if (!imageBlob) return;
-    const url = URL.createObjectURL(imageBlob);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo.blob, photo.imageData, photo.mimeType]);
-  return <article className="overflow-hidden rounded-xl border border-line bg-white">
-    <div className="relative aspect-square bg-[#f0f3f0]">{src && <Image src={src} alt={`Selected ${categoryMeta[photo.category].short.toLowerCase()} photograph`} fill unoptimized sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw" className="object-cover"/>}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-[#46564e]">{categoryMeta[photo.category].short}</span><div className="absolute right-2 top-2 flex gap-1"><button aria-label={`Replace ${photo.originalName}`} title="Replace photograph" className="rounded-md bg-white/90 p-1.5 text-brand shadow-sm" onClick={onReplace}><Camera size={13}/></button><button type="button" aria-label={`Remove ${photo.originalName}`} className="rounded-md bg-white/90 p-1.5 text-[#8b4136] shadow-sm" onClick={onRemove}><Trash2 size={13}/></button></div></div>
-    <div className="p-2.5"><p className="truncate text-[11px] font-semibold" title={photo.originalName}>{photo.originalName}</p><p className="mt-1 text-[10px] text-muted">{photo.width} × {photo.height} · {formatBytes(photo.size)}</p>{(photo.qualityWarnings?.length ?? 0) > 0 && <div className="mt-2 space-y-1 rounded-lg bg-[#fff8e9] p-2 text-[10px] leading-4 text-[#745b2c]"><span className="flex items-center gap-1 font-bold"><AlertTriangle size={11}/> Check image quality</span>{photo.qualityWarnings?.map((warning) => <p key={warning}>{warning}</p>)}</div>}{photo.pose && <p className="mt-1 text-[10px] text-muted">Pose: {poseOptions.find((item) => item.value === photo.pose)?.label}</p>}
-      <label className="mt-2 block text-[10px] font-semibold text-muted">Captured year (optional)
-        <input aria-label={`Captured year for ${photo.originalName}`} type="number" min="1900" max={new Date().getFullYear()} value={capturedYear} onChange={(event) => { setCapturedYear(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
-      </label>
-      <label className="mt-2 block text-[10px] font-semibold text-muted">Notes (optional)
-        <textarea aria-label={`Notes for ${photo.originalName}`} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setMetadataDirty(true); }} className="field mt-1 py-1 text-xs"/>
-      </label>
-      <button type="button" disabled={!metadataDirty || savingMetadata} onClick={saveMetadata} className="mt-2 w-full rounded-lg bg-[#f1f4f1] px-2 py-1.5 text-[10px] font-bold text-[#526159] disabled:opacity-50">{savingMetadata ? "Saving details…" : metadataDirty ? "Save photo details" : "Photo details saved"}</button>
-      <button className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[10px] font-bold ${photo.reviewed ? "bg-[#e9f4ed] text-brand" : "bg-[#f1f4f1] text-[#526159]"}`} onClick={onReview}>{photo.reviewed ? <CheckCircle2 size={12}/> : <Check size={12}/>} {photo.reviewed ? "Personally reviewed" : "Mark as reviewed"}</button></div>
-  </article>;
 }
