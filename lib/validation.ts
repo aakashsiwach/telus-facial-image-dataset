@@ -25,4 +25,3 @@ export function validateDimensions(width: number, height: number): string | null
 export const minimumRequired = 20;
 export const maximumImages = 30;
 export const recommendedTotal = 30;
-export const expectedTaskDurationMinutes = 30;
