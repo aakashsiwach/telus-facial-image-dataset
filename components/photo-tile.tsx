@@ -6,7 +6,7 @@ import { AlertTriangle, Camera, Check, CheckCircle2, Trash2 } from "lucide-react
 import { categoryMeta, formatBytes, poseOptions } from "@/lib/workspace-config";
 import type { PhotoRecord } from "@/types";
 
-function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onReplace: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
+export default function PhotoTile({ photo, onReview, onRemove, onReplace, onMetadataChange }: { photo: PhotoRecord; onReview: () => void; onRemove: () => void; onReplace: () => void; onMetadataChange: (changes: Partial<Pick<PhotoRecord, "capturedYear" | "notes">>) => Promise<boolean> }) {
   const [src, setSrc] = useState("");
   const [capturedYear, setCapturedYear] = useState(photo.capturedYear?.toString() ?? "");
   const [notes, setNotes] = useState(photo.notes ?? "");
