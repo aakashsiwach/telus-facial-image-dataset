@@ -34,7 +34,3 @@ export interface PhotoRecord {
   qualityWarnings?: string[];
 }
 
-export interface FileCheck {
-  ok: boolean;
-  message?: string;
-}
