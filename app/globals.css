@@ -79,11 +79,6 @@ textarea {
   background: #e6ede8;
 }
 
-.btn-danger {
-  background: #fff0ed;
-  color: #a43f31;
-}
-
 .field {
   width: 100%;
   border: 1px solid #dce5df;
@@ -108,9 +103,6 @@ textarea {
   text-transform: uppercase;
 }
 
-.muted {
-  color: #718079;
-}
 
 .dropzone {
   border: 1.5px dashed #c9d8ce;
