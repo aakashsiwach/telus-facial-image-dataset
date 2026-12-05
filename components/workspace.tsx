@@ -3,8 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import {
-  Archive, Camera, Check, CheckCircle2, CircleHelp, FileImage, FolderOpen, AlertTriangle,
-  Images, LockKeyhole, Plus, ShieldCheck, Trash2, UploadCloud, Users, X,
+  AlertTriangle,
+  Archive,
+  Camera,
+  Check,
+  CheckCircle2,
+  CircleHelp,
+  FileImage,
+  FolderOpen,
+  Images,
+  LockKeyhole,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  UploadCloud,
+  Users,
+  X,
 } from "lucide-react";
 import { db, deleteParticipantData, ensureDefaultParticipant } from "@/lib/db";
 import PhotoTile from "@/components/photo-tile";
@@ -176,7 +190,6 @@ export default function Workspace() {
   async function updateConsent(checked: boolean) {
     if (!activeId || consentLoadedFor !== activeId) return;
     const previousValue = consentConfirmed;
-    // Update the controlled checkbox immediately; persist the change asynchronously.
     setConsentConfirmed(checked);
     try {
       const participant = await db.participants.get(activeId);
@@ -371,7 +384,11 @@ export default function Workspace() {
         await db.photos.clear();
         await db.participants.clear();
       });
-      try { window.localStorage.removeItem(ACTIVE_PARTICIPANT_STORAGE_KEY); } catch { /* best-effort cleanup */ }
+      try {
+        window.localStorage.removeItem(ACTIVE_PARTICIPANT_STORAGE_KEY);
+      } catch {
+        setNotice("Local storage could not be cleared completely. Remove this browser's site data to finish cleanup.");
+      }
       setPhotos([]);
       setConsentConfirmed(false);
       setFinalQcConfirmed(false);
