@@ -169,3 +169,26 @@ It is not an official TELUS submission portal, does not submit images to the pro
 ## Disclaimer
 
 This documentation is based on the project description supplied for reference and is maintained independently. It is not affiliated with, endorsed by, or maintained by TELUS. Project instructions, acceptance criteria, consent terms, and privacy notices provided through the official platform are authoritative and may change.
+
+## Development
+
+Requirements: Node.js 20 or later and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Run the quality checks before opening a pull request:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:e2e
+npm run build
+```
+
+The GitHub Actions workflow runs the same checks for pull requests and pushes to `main`. Browser tests cover Chromium, Firefox, WebKit, and the configured mobile device profiles.
+
+The image-quality indicators are advisory brightness and sharpness heuristics only. They do not detect faces, validate identity or pose, or predict acceptance by the project organizer.

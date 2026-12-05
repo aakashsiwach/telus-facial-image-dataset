@@ -7,11 +7,9 @@ const config: Config = {
       colors: {
         ink: "#182321",
         muted: "#687672",
-        canvas: "#f5f7f5",
         line: "#e4eae6",
-        brand: { DEFAULT: "#236b56", dark: "#174b3d", soft: "#e8f3ee" },
+        brand: "#236b56",
       },
-      boxShadow: { panel: "0 12px 40px rgba(23, 48, 39, .06)" },
     },
   },
   plugins: [],

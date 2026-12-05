@@ -21,10 +21,7 @@ export function validateDimensions(width: number, height: number): string | null
   return null;
 }
 
-/** Project submission targets. The 24-image figure is a payment cap, not an upload cap. */
+/** Local collection targets used by the preparation checklist. */
 export const minimumRequired = 20;
 export const maximumImages = 30;
 export const recommendedTotal = 30;
-export const paymentCapAcceptedImages = 24;
-export const projectRewardUsd = 14;
-export const expectedTaskDurationMinutes = 30;

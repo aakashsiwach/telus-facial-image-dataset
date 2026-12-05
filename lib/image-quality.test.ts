@@ -40,4 +40,8 @@ describe("advisory image quality checks", () => {
   it("rejects invalid pixel buffers", () => {
     expect(() => analyzeImagePixels(new Uint8ClampedArray(4), 3, 3)).toThrow("unexpected pixel buffer length");
   });
+
+  it("rejects samples smaller than the supported minimum", () => {
+    expect(() => analyzeImagePixels(new Uint8ClampedArray(2 * 2 * 4), 2, 2)).toThrow("at least 3");
+  });
 });
